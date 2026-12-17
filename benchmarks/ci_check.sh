@@ -14,30 +14,35 @@ echo "Baseline Throughput: $BASELINE_GET_RPS rps"
 echo "Minimum acceptable threshold (${THRESHOLD_PCT}%): $MIN_ACCEPTABLE_RPS rps"
 echo "------------------------------------"
 
+# --- WARMUP ---
+echo "Warming up server..."
+redis-benchmark -h 127.0.0.1 -p 6379 -n 20000 -c 10 -t set,get -r 20000 -q > /dev/null
+
 # --- RUN BENCHMARK ---
 echo "Running redis-benchmark..."
 # Execute the benchmark. Note: -t set,get runs both if you want to test both.
 # We map stderr to stdout so we can catch connection issues in the same variable.
-CURRENT_OUTPUT=$(redis-benchmark -h 127.0.0.1 -p 6379 -n 10000 -c 10 -t set,get -r 20000 --csv 2>&1)
+CURRENT_OUTPUT=$(redis-benchmark -h 127.0.0.1 -p 6379 -n 100000 -c 10 -t set,get -r 20000 --csv 2>&1)
 
 echo "$CURRENT_OUTPUT"
 echo "------------------------------------"
 
 # --- PARSE & VALIDATE ---
-# The CSV format looks exactly like: "GET","87235.12"
-# This extracts the number after "GET", drops quotes, and truncates decimals for integer comparison.
-CURRENT_RPS=$(echo "$CURRENT_OUTPUT" | grep -i '"GET"' | cut -d',' -f2 | tr -d '"' | cut -d'.' -f1)
+GET_RPS=$(echo "$CURRENT_OUTPUT" | grep -i '"GET"' | cut -d',' -f2 | tr -d '"' | cut -d'.' -f1 || true)
+SET_RPS=$(echo "$CURRENT_OUTPUT" | grep -i '"SET"' | cut -d',' -f2 | tr -d '"' | cut -d'.' -f1 || true)
 
-if [ -z "$CURRENT_RPS" ]; then
-    echo "ERROR: Failed to parse GET throughput. Is Redis running on 127.0.0.1:6379?"
+if [ -z "$GET_RPS" ] || ! [[ "$GET_RPS" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: Failed to parse GET throughput. Output was:"
+    echo "$CURRENT_OUTPUT"
     exit 1
 fi
 
-echo "Current GET Throughput: $CURRENT_RPS rps"
+echo "Current SET Throughput: ${SET_RPS:-N/A} rps"
+echo "Current GET Throughput: $GET_RPS rps"
 
-if [ "$CURRENT_RPS" -lt "$MIN_ACCEPTABLE_RPS" ]; then
+if [ "$GET_RPS" -lt "$MIN_ACCEPTABLE_RPS" ]; then
     echo "❌ REGRESSION DETECTED!"
-    echo "Performance dropped below the ${THRESHOLD_PCT}% threshold ($MIN_ACCEPTABLE_RPS rps)."
+    echo "GET performance dropped below the ${THRESHOLD_PCT}% threshold ($MIN_ACCEPTABLE_RPS rps)."
     exit 1
 else
     echo "✅ PERFORMANCE CHECK PASSED!"

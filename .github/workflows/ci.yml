@@ -16,8 +16,8 @@ on:
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
   # This workflow contains a single job called "build"
-  build-and-test:
-    name: Build and Test(ubuntu linux)
+  release-test-and-benchmark:
+    name: Release Build, Test & Benchmark
     # The type of runner that the job will run on
     runs-on: ubuntu-latest
 
@@ -32,35 +32,53 @@ jobs:
         run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build Project
-        run: cmake --build ${{github.workspace}}/build --config Release --parallel 4
+        run: cmake --build ${{github.workspace}}/build --parallel 4
 
       - name: Run Tests (CTest)
-        run: |
-          cd ${{github.workspace}}/build
-          ctest --output-on-failure -C Release
-
-      - name: Cache Redis Tools Package
-        id: cache-redis-tools
-        uses: actions/cache@v4
-        with:
-          path: /var/cache/apt/archives
-          key: ${{ runner.os }}-redis-tools
+        run: ctest --test-dir ${{github.workspace}}/build --output-on-failure
 
       - name: Install Redis Benchmark Tool
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --download-only redis-tools
-          sudo dpkg -i /var/cache/apt/archives/*.deb || sudo apt-get install -y redis-tools
+        uses: awalsh128/cache-apt-pkgs-action@latest
+        with:
+          packages: redis-tools
+          version: 1.0
 
       # Launch custom compiled server binary in the background
       - name: Start Custom Server
         run: |
-          ${{github.workspace}}/build/kvcache & 
-          # Wait up to 5 seconds for your server to wake up on port 6379
-          for i in {1..5}; do nc -z 127.0.0.1 6379 && break || sleep 1; done
+          ${{github.workspace}}/build/kvcache &
+          SERVER_PID=$!
+          for i in {1..10}; do
+            if nc -z 127.0.0.1 6379; then
+              echo "Server is up!"
+              break
+            fi
+            if ! kill -0 $SERVER_PID 2>/dev/null; then
+              echo "Server process exited early!"
+              exit 1
+            fi
+            sleep 0.5
+          done
+          nc -z 127.0.0.1 6379 || (echo "Server failed to listen on 6379" && exit 1)
 
       # Runs your performance regression script
       - name: Run Performance Benchmark Check
         run: ./benchmarks/ci_check.sh
         env:
           CI_BASELINE_RPS: 68965 
+
+  sanitizer-tests:
+    name: Debug & Sanitizer Tests (ASan + UBSan)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Debug + ASan/UBSan)
+        run: cmake -B ${{github.workspace}}/build-debug -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Build Project
+        run: cmake --build ${{github.workspace}}/build-debug --parallel 4
+
+      - name: Run Tests with Sanitizers
+        run: ctest --test-dir ${{github.workspace}}/build-debug --output-on-failure
