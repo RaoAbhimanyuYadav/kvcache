@@ -6,9 +6,31 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Default to RelWithDebInfo if no build type is specified
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
+endif()
+
+# Global compiler warnings
+add_compile_options(-Wall -Wextra -Wpedantic)
+
+# Debug flags (with ASan/UBSan)
+set(CMAKE_CXX_FLAGS_DEBUG "-O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer")
+set(CMAKE_EXE_LINKER_FLAGS_DEBUG "-fsanitize=address,undefined")
+
+# Release with Debug Info (for perf profiling!)
+set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O3 -g -fno-omit-frame-pointer")
+
+# Pure Release
+set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
+
+
 include_directories(${PROJECT_SOURCE_DIR}/include)
 
 
+# --------------------------------------------------
+# Core Libraries
+# --------------------------------------------------
 add_library(resp_parser STATIC src/resp_parser.cpp)
 
 add_library(store STATIC src/store.cpp)
@@ -20,29 +42,13 @@ add_library(kvcache_server STATIC src/server.cpp)
 target_link_libraries(kvcache_server PRIVATE resp_parser query_executer)
 
 
+# --------------------------------------------------
+# Main Executable
+# --------------------------------------------------
 add_executable(kvcache src/main.cpp )
 target_link_libraries(kvcache PRIVATE kvcache_server)
-target_compile_options(kvcache PRIVATE
-    -O2
-    -Wall
-    -Wextra
-    -Wpedantic
-)
 
-add_executable(kvcache_debug src/main.cpp )
-target_compile_options(kvcache_debug PRIVATE
--O0
--g
--Wall
--Wextra
--Wpedantic
--fsanitize=address,undefined
--fno-omit-frame-pointer
-)
-target_link_options(kvcache_debug PRIVATE
--fsanitize=address,undefined
-)
-target_link_libraries(kvcache_debug PRIVATE kvcache_server)
+
 # --------------------------------------------------
 # Google Tests Import
 # --------------------------------------------------
@@ -63,24 +69,7 @@ include(GoogleTest)
 # KVcache Tests
 # --------------------------------------------------
 
-add_executable(kvcache_test
-tests/test_main.cpp
-)
-
-target_compile_options(kvcache_test PRIVATE
--O0
--g
--Wall
--Wextra
--Wpedantic
--fsanitize=address,undefined
--fno-omit-frame-pointer
-)
-
-target_link_options(kvcache_test PRIVATE
--fsanitize=address,undefined
-)
-
+add_executable(kvcache_test tests/test_main.cpp)
 target_link_libraries(kvcache_test PRIVATE gtest_main)
 gtest_discover_tests(kvcache_test)
 
@@ -88,9 +77,7 @@ gtest_discover_tests(kvcache_test)
 # Smoke Tests
 # --------------------------------------------------
 
-add_executable(smoke_test 
-tests/smoke_test.cpp
-)
+add_executable(smoke_test tests/smoke_test.cpp)
 target_link_libraries(smoke_test PRIVATE gtest_main)
 gtest_discover_tests(smoke_test)
 
@@ -135,4 +122,32 @@ gtest_discover_tests(server_tests)
 # add_test(
 #     NAME SmokeTest
 #     COMMAND smoke_test
-# )
+# # )
+
+
+# --------------------------------------------------
+# For Production — maximum optimization without debug overhead:bash
+# --------------------------------------------------
+
+# cmake -B build-release -DCMAKE_BUILD_TYPE=Release
+# cmake --build build-release -j
+
+
+# --------------------------------------------------
+# For Profiling (perf) — compiles all libraries 
+# with -O3 and debug symbols, without ASan:
+# --------------------------------------------------
+
+# cmake -B build-profile -DCMAKE_BUILD_TYPE=RelWithDebInfo
+# cmake --build build-profile -j
+# perf record -g ./build-profile/kvcache
+
+
+
+# --------------------------------------------------
+# For Testing & Debugging (ctest) — compiles all libraries and 
+# tests with -O0, ASan, and UBSan:bash
+# --------------------------------------------------
+
+# cmake --build build-debug -j
+# ctest --test-dir build-debug --output-on-failure

@@ -13,6 +13,19 @@ constexpr std::size_t kMaxNestingDepth = 1;
 
 }  // namespace
 
+void print_server_string(const std::string& server_data) {
+    std::cout<<server_data.size()<<std::endl;
+    for (char c : server_data) {
+        if (c == '\r') {
+            std::cout << "\\r";
+        } else if (c == '\n') {
+            std::cout << "\\n"; // Prints \n text, then an actual newline for readability
+        } else {
+            std::cout << c;
+        }
+    }
+    std::cout<<std::endl;
+}
 RESPParser::RESPParser() {}
 
 void RESPParser::feed(const char* chunk, std::size_t size){
@@ -29,6 +42,7 @@ void RESPParser::feed(const char* chunk, std::size_t size){
 }
 
 RESPObj RESPParser::create_error_response(std::string_view err){
+    print_server_string(data.substr(0, std::min(100, (int)data.size())));
     std::cerr<<"Error in Parse, "<<err<<"\n";
     pos = data.size();
     return RESPObj{

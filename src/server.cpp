@@ -27,6 +27,7 @@ void PollingServer::accept_connections(){
         socklen_t client_len = sizeof(client_addr);
         int client_fd = accept4(server_fd,(struct sockaddr*) &client_addr, &client_len, SOCK_NONBLOCK);
         if(client_fd == -1){
+            if (errno == EINTR) continue;
             if(errno == EAGAIN || errno == EWOULDBLOCK) {
                 // all pending connections have accepted
                 break;
