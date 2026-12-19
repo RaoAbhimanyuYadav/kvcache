@@ -36,33 +36,36 @@ void PollingServer::accept_connections(){
             break;
         }
 
+        auto [it, inserted] = client_data.emplace(client_fd, ClientContext(client_fd, parser_method));
+        if(!inserted) {
+            std::cerr << "Failed to insert client context for fd: " << client_fd << std::endl;
+            close(client_fd);
+            continue;
+        }
         epoll_event ev{};
-        ev.data.fd = client_fd;
+        // ev.data.fd = client_fd;
+        ev.data.ptr = &it->second;
         ev.events = EPOLLIN | EPOLLET | EPOLLRDHUP;
         if (epoll_ctl(epoll_fd, EPOLL_CTL_ADD, client_fd, &ev) == -1) {
             std::cerr << "Failed to add client fd to epoll" << std::endl;
             close(client_fd);
-        } else {
-            client_data.emplace(client_fd, ClientContext(parser_method));
-            // std::cout << "New client connected on fd: " << client_fd << std::endl;
+            client_data.erase(it);
         }
     }
 }
 
-void PollingServer::close_connection(int fd){
-    // std::cerr<<"CONNECTION CLOSED fd:"<<fd<<"\n";
-    const auto client = client_data.find(fd);
+void PollingServer::close_connection(ClientContext* context){
+    if (epoll_fd >= 0) epoll_ctl(epoll_fd, EPOLL_CTL_DEL, context->client_fd, nullptr);
+    close(context->client_fd);
+    // std::cerr<<"CONNECTION CLOSED fd:"<<context->client_fd<<"\n";
+    const auto client = client_data.find(context->client_fd);
     if (client == client_data.end()) return;
-    if (epoll_fd >= 0) epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, nullptr);
-    close(fd);
     client_data.erase(client);
 }
 
-void PollingServer::read_data(int fd){
+bool PollingServer::read_data(ClientContext* context){
+    int fd = context->client_fd;
     char raw_buffer[BUFFER_SIZE];
-    auto client = client_data.find(fd);
-    if (client == client_data.end()) return;
-    ClientContext *context = &client->second;
     bool peer_closed = false;
     // std::cout<<"READING on Fd: "<<fd<<" started \n";
     while(true){
@@ -71,8 +74,8 @@ void PollingServer::read_data(int fd){
             if (errno == EINTR) continue;
             if (errno == EAGAIN || errno == EWOULDBLOCK) break;
             std::cerr << "Read error on fd " << fd << ": " << strerror(errno) << std::endl;
-            close_connection(fd);
-            return;
+            close_connection(context);
+            return false;
         }
 
         if (bytes_read == 0) {
@@ -90,30 +93,32 @@ void PollingServer::read_data(int fd){
     ParseResult parse_status;
     while((parse_status = context->input_parser->try_parse(result)) == ParseResult::Success){
         std::vector<std::string> request_array = context->input_parser->get_command_array(result);
-        context->output_buffer += query_executer->execute(request_array);
+        query_executer->execute(request_array, context->output_buffer);
     }
     if(parse_status == ParseResult::Rejection){
         std::vector<std::string> request_array = context->input_parser->get_command_array(result);
-        context->output_buffer += query_executer->execute(request_array);
+        query_executer->execute(request_array, context->output_buffer);
         context->close_after_write = true;
     }
     if (peer_closed) context->close_after_write = true;
-    write_data(fd, true);
+    return write_data(context, true);
 }
 
-void PollingServer::write_data(int fd, bool from_read){
-    auto client = client_data.find(fd);
-    if (client == client_data.end()) return;
-    ClientContext *context = &client->second;
+bool PollingServer::write_data(ClientContext* context, bool from_read){
+    int fd = context->client_fd;
     if(from_read && context->writer_blocked){
-        std::cout<<"WRITER BLOCKED\n";
-        return;
+        // std::cout<<"WRITER BLOCKED\n"; TODO LOG
+        return true;
     }
     // std::cout<<"Writing on Fd: "<<fd<<" started and from read: "<<from_read<<"\n";
 
-    while(context->output_buffer.size() > 0){
-        const ssize_t bytes_written = send(fd, context->output_buffer.data(),
-                                           context->output_buffer.size(), MSG_NOSIGNAL);
+    while(context->output_offset < context->output_buffer.size()){
+        const ssize_t bytes_written = send(
+                                            fd,
+                                            context->output_buffer.data() + context->output_offset,
+                                            context->output_buffer.size() - context->output_offset,
+                                            MSG_NOSIGNAL
+                                        );
         if (bytes_written == -1) {
             if(errno == EINTR){
                 continue;
@@ -121,7 +126,7 @@ void PollingServer::write_data(int fd, bool from_read){
             if(errno == EAGAIN || errno == EWOULDBLOCK){
                 // EPOLLOUT
                 epoll_event ev{};
-                ev.data.fd = fd;
+                ev.data.ptr = context;
                 if(context->close_after_write){
                     ev.events = EPOLLET | EPOLLRDHUP | EPOLLOUT;
                 }else{
@@ -130,8 +135,8 @@ void PollingServer::write_data(int fd, bool from_read){
                 // std::cerr << "[server] socket full; queued "<< context->output_buffer.size() << " response bytes\n";
                 if(epoll_ctl(epoll_fd, EPOLL_CTL_MOD, fd, &ev) == -1){
                     std::cerr<<"EPOLL MOD TO ENABLEING EPOLLOUT FAILED\n";
-                    close_connection(fd);
-                    return;
+                    close_connection(context);
+                    return false;
                 }
                 
                 // std::cout<<"Writing on Fd: "<<fd<<" paused\n";
@@ -140,35 +145,37 @@ void PollingServer::write_data(int fd, bool from_read){
             }
 
             std::cerr << "Write error on fd " << fd << std::endl;
-            close_connection(fd);
-            return;
+            close_connection(context);
+            return false;
         }
         if(bytes_written == 0) {
-            close_connection(fd);
+            close_connection(context);
             std::cerr<<"ZERO BYTES WRITTEN\n";
-            return;
+            return false;
         }
-
-        context->output_buffer.erase(0, bytes_written);
+        context->output_offset += static_cast<size_t>(bytes_written);
     }
-    if(context->output_buffer.size() == 0) {
-        epoll_event ev{};
-        ev.data.fd = fd;
-        ev.events = EPOLLIN | EPOLLET | EPOLLRDHUP;
-        if(epoll_ctl(epoll_fd, EPOLL_CTL_MOD, fd, &ev) == -1){
-            std::cerr<<"COMPLETE BUFFER WRITE THEN EPOLL MOD FAILED\n";
-            close_connection(fd);
-            return;
-        }
-        
-        // std::cout<<"Writing on Fd: "<<fd<<" finished\n";
-        context->writer_blocked = false;
 
+    if(context->output_offset == context->output_buffer.size()) {
+        context->output_buffer.clear();
+        context->output_offset = 0;
+        if (context->writer_blocked){
+            epoll_event ev{};
+            ev.data.ptr = context;
+            ev.events = EPOLLIN | EPOLLET | EPOLLRDHUP;
+            if(epoll_ctl(epoll_fd, EPOLL_CTL_MOD, fd, &ev) == -1){
+                std::cerr<<"COMPLETE BUFFER WRITE THEN EPOLL MOD FAILED\n";
+                close_connection(context);
+                return false;
+            }
+            context->writer_blocked = false;
+        }
         if (context->close_after_write) {
-            close_connection(fd);
-            return;
+            close_connection(context);
+            return false;
         }
     }
+    return true;
 }
 int PollingServer::init(){
     epoll_event ev{};
@@ -206,7 +213,7 @@ int PollingServer::init(){
     }
 
     ev.events = EPOLLIN | EPOLLET;
-    ev.data.fd = server_fd;
+    ev.data.ptr = nullptr;
     if (epoll_ctl(epoll_fd, EPOLL_CTL_ADD, server_fd, &ev) == -1) {
         std::cerr << "Epoll ctl failed for server socket: " << strerror(errno) << std::endl;
         close(epoll_fd);
@@ -238,8 +245,8 @@ void PollingServer::run(){
         
         // std::cout<<"EPOLL WAIT ENDED \n";
         for(int i=0; i<nfds; i++){
-            int fd = events[i].data.fd;
-            if (fd == server_fd) {
+            ClientContext* ctx = events[i].data.ptr ? static_cast<ClientContext*>(events[i].data.ptr) : nullptr;
+            if (!ctx) {
                 if (events[i].events & (EPOLLERR | EPOLLHUP)) {
                     std::cerr << "Epoll error or hangup on listening socket" << std::endl;
                     continue;
@@ -251,35 +258,32 @@ void PollingServer::run(){
             if (events[i].events & EPOLLERR) {
                 int socket_error = 0;
                 socklen_t length = sizeof(socket_error);
-                getsockopt(fd, SOL_SOCKET, SO_ERROR, &socket_error, &length);
+                getsockopt(ctx->client_fd, SOL_SOCKET, SO_ERROR, &socket_error, &length);
 
-                std::cerr << "EPOLLERR fd=" << fd
+                std::cerr << "EPOLLERR fd=" << ctx->client_fd
                         << " SO_ERROR=" << socket_error
                         << " (" << strerror(socket_error) << ")\n";
-                std::cerr << "Epoll error on fd " << fd << std::endl;
-                close_connection(fd);
+                std::cerr << "Epoll error on fd " << ctx->client_fd << std::endl;
+                close_connection(ctx);
                 continue;
             }
 
             // HUP/RDHUP can arrive with unread bytes. Drain and parse those
             // bytes first; read_data closes only after pending responses flush.
             if (events[i].events & (EPOLLIN | EPOLLRDHUP | EPOLLHUP)) {
-                read_data(fd);
+                if (!read_data(ctx)) continue;
             }
 
             // Read and write readiness can be reported together. Process both
             // flags so an EPOLLOUT edge is not lost after handling EPOLLIN.
-            if (client_data.find(fd) != client_data.end() &&
-                (events[i].events & EPOLLOUT)) {
-                write_data(fd);
+            if (events[i].events & EPOLLOUT) {
+                if (!write_data(ctx, false)) continue;
             }
 
             // If HUP was reported without read_data observing EOF, finish
             // cleanup only after giving it the chance to drain the socket.
-            if (client_data.find(fd) != client_data.end() &&
-                (events[i].events & EPOLLHUP) &&
-                !client_data.at(fd).close_after_write) {
-                close_connection(fd);
+            if ((events[i].events & EPOLLHUP) && !ctx->close_after_write) {
+                close_connection(ctx);
             }
         }
     }

@@ -1,0 +1,66 @@
+GET: 120472.35 requests per second, p50=0.207 msec
+
+     5.93%           578  kvcache  kvcache              [.] std::_Hashtable<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >, std::__detail::_Select1st, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<true, false, true> >::_M_find_before_node(unsigned long, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long) const
+     2.54%           248  kvcache  libc.so.6            [.] __memmove_avx_unaligned_erms
+     2.10%           205  kvcache  [kernel.kallsyms]    [k] __raw_callee_save___pv_queued_spin_unlock
+     1.76%           170  kvcache  [kernel.kallsyms]    [k] tcp_ack
+     1.53%           149  kvcache  [kernel.kallsyms]    [k] __nf_conntrack_find_get
+     1.40%           137  kvcache  libc.so.6            [.] malloc
+     1.35%           131  kvcache  [kernel.kallsyms]    [k] tcp_sendmsg_locked
+     1.24%           120  kvcache  [kernel.kallsyms]    [k] do_syscall_64
+     1.15%           111  kvcache  [kernel.kallsyms]    [k] clear_bhb_loop
+     1.15%           111  kvcache  [kernel.kallsyms]    [k] __tcp_transmit_skb
+     1.10%           107  kvcache  [kernel.kallsyms]    [k] entry_SYSCALL_64
+     1.09%           106  kvcache  [kernel.kallsyms]    [k] _raw_spin_lock_irqsave
+     1.07%           104  kvcache  [kernel.kallsyms]    [k] skb_release_data
+     1.03%           100  kvcache  [kernel.kallsyms]    [k] kmem_cache_alloc_node_noprof
+     1.00%            97  kvcache  [kernel.kallsyms]    [k] skb_defer_free_flush
+     0.97%            93  kvcache  [kernel.kallsyms]    [k] ep_poll_callback
+     0.88%            85  kvcache  libc.so.6            [.] cfree@GLIBC_2.2.5
+     0.84%            81  kvcache  [kernel.kallsyms]    [k] read_hv_clock_tsc_cs
+     0.83%            80  kvcache  [kernel.kallsyms]    [k] nf_conntrack_tcp_packet
+     0.81%            78  kvcache  [kernel.kallsyms]    [k] _raw_spin_lock_bh
+     0.81%            78  kvcache  [kernel.kallsyms]    [k] tcp_recvmsg_locked
+     0.80%            78  kvcache  kvcache              [.] std::_Hashtable<int, std::pair<int const, ClientContext>, std::allocator<std::pair<int const, ClientContext> >, std::__detail::_Select1st, std::equal_to<int>, std::hash<int>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::find(int const&) [clone .isra.0]
+     0.79%            77  kvcache  libc.so.6            [.] _int_free
+     0.78%            76  kvcache  [kernel.kallsyms]    [k] ip_finish_output2
+
+
+
+
+
+
+
+2.54%  248  [.] __memmove_avx_unaligned_erms
+       |--1.15%--PollingServer::read_data(int)
+
+
+
+sudo perf report --no-children -n --stdio | grep -A 25 "__memmove_avx_unaligned_erms"
+     2.54%           248  kvcache  libc.so.6            [.] __memmove_avx_unaligned_erms
+            |
+            ---__memmove_avx_unaligned_erms
+               |
+               |--1.15%--PollingServer::read_data(int)
+               |          PollingServer::run()
+               |          main
+               |          __libc_start_call_main
+               |          __libc_start_main@@GLIBC_2.34
+               |          _start
+               |
+                --0.75%--Store::get_value(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+                          QueryExecuter::try_execution(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)
+                          QueryExecuter::execute(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)
+                          PollingServer::read_data(int)
+                          PollingServer::run()
+                          main
+                          __libc_start_call_main
+                          __libc_start_main@@GLIBC_2.34
+                          _start
+
+
+
+OPTIMISIED
+
+read_data, implemented no string copy, directly write into output_buffer
+get_value, implemented no string copy, return pointer which directly append to output_buffer and application is single thread so no issue of data corruption

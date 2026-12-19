@@ -1,60 +1,81 @@
 #include "query_executer.hpp"
 
-std::string QueryExecuter::execute(const std::vector<std::string> &args){
+bool QueryExecuter::execute(const std::vector<std::string> &args, std::string &output_buffer){
     try{
-        return try_execution(args);
+        try_execution(args, output_buffer);
     }catch(const InvalidNumberOfArgumentsExecption& err){
-        return err.what();
+        output_buffer.append(err.what());
+        return false;
     }catch(const InvalidArgumentsLengthExecption& err){
-        return err.what();
+        output_buffer.append(err.what());
+        return false;
     }catch(const FailedToExecuteExecption& err){
-        return err.what();
+        output_buffer.append(err.what());
+        return false;
     }
+    return true;
 }
 
-std::string QueryExecuter::try_execution(const std::vector<std::string> &args){
+bool QueryExecuter::try_execution(const std::vector<std::string> &args, std::string &output_buffer){
     // for(const auto&s:args) std::cout<<s<<" "; std::cout<<std::endl;
     if(args.size() == 0) throw InvalidNumberOfArgumentsExecption();
     const std::string& cmd = args[0];
     if(cmd == "PING"){
         if(args.size() != 1) throw InvalidNumberOfArgumentsExecption();
-        return "+PONG\r\n";
+        output_buffer.append("+PONG\r\n");
+        return true;
     }
     if(cmd == "SET") {
         if(args.size() != 3) throw InvalidNumberOfArgumentsExecption();
         if(args[1].size() > KEY_MAX_SIZE || args[2].size() > VALUE_MAX_SIZE) throw InvalidArgumentsLengthExecption();
-        if(store.set_key_value(args[1], args[2])) return "+OK\r\n";
+        if(store.set_key_value(args[1], args[2])){
+            output_buffer.append("+OK\r\n");
+            return true;
+        }
         throw FailedToExecuteExecption("Tried but failed, " + cmd);
     }
     if(cmd == "GET"){
         if(args.size() != 2) throw InvalidNumberOfArgumentsExecption();
         if(args[1].size() > KEY_MAX_SIZE) throw InvalidArgumentsLengthExecption();
-        auto const [success, value] = store.get_value(args[1]);
-        if(success){
-            return ("$" + std::to_string(value.size()) + "\r\n" + value + "\r\n");
+        const std::string* value = store.get_value(args[1]);
+        if(value){
+            output_buffer.push_back('$');
+            output_buffer.append(std::to_string(value->size()));
+            output_buffer.append("\r\n");
+            output_buffer.append(*value);
+            output_buffer.append("\r\n");
+        }else{
+            output_buffer.append("$-1\r\n");
         }
-        return "$-1\r\n";
+        return true;
     }
     if(cmd == "DEL"){
         if(args.size() != 2) throw InvalidNumberOfArgumentsExecption();
         if(args[1].size() > KEY_MAX_SIZE) throw InvalidArgumentsLengthExecption();
         auto success = store.del_key_val(args[1]);
         if(success){
-            return ":1\r\n";
+            output_buffer.append(":1\r\n");
+        }else{
+            output_buffer.append(":0\r\n");
         }
-        return ":0\r\n";
+        return true;
     }
     if(cmd == "EXISTS"){
         if(args.size() != 2) throw InvalidNumberOfArgumentsExecption();
         if(args[1].size() > KEY_MAX_SIZE) throw InvalidArgumentsLengthExecption();
         auto success = store.exists_key(args[1]);
         if(success){
-            return ":1\r\n";
+            output_buffer.append(":1\r\n");
+        }else{
+            output_buffer.append(":0\r\n");
         }
-        return ":0\r\n";
+        return true;
     }
     if(cmd == "ERR"){
-        return "-ERR " + args[1] + "\r\n";
+        output_buffer.append("-ERR ");
+        output_buffer.append(args[1]);
+        output_buffer.append("\r\n");
+        return true;
     }
     std::cerr<<"User try to run this command: "<<cmd<<"\n";
     throw FailedToExecuteExecption(cmd);

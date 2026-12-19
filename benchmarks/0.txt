@@ -1,0 +1,58 @@
+Warm-up 
+taskset -c 2 redis-benchmark -h 127.0.0.1 -p 6379 -t set -n 500000 -r 100000 -c 50 -d 64 -P 16 -q
+
+
+Note taken from 
+taskset -c 2 redis-benchmark -h 127.0.0.1 -p 6379 -t get -n 5000000 -r 100000 -c 50 -d 64 -P 16 -q
+
+            847.82 msec task-clock                       #    0.085 CPUs utilized
+              3903      context-switches                 #    4.604 K/sec
+                 0      cpu-migrations                   #    0.000 /sec
+                 0      page-faults                      #    0.000 /sec
+        3334160625      cycles                           #    3.933 GHz
+        3035726500      instructions                     #    0.91  insn per cycle
+         641917412      branches                         #  757.138 M/sec
+           7960326      branch-misses                    #    1.24% of all branches
+         822539474      L1-dcache-loads                  #  970.180 M/sec
+          54304415      L1-dcache-load-misses            #    6.60% of all L1-dcache accesses
+
+
+IPC is low (<1) means there are memory stall for my program
+
+1.67%  [k] clear_bhb_loop       # CPU Spectre mitigation on every syscall
+1.62%  [k] do_syscall_64        # Syscall entry
+1.32%  [k] entry_SYSCALL_64     # Syscall entry
+1.03%  [k] do_epoll_ctl         # epoll_ctl() calls!
+
+no clients are connecting or disconnecting. do_epoll_ctl should be 0.00%.
+
+GET: 118548.30 requests per second, p50=0.215 msec
+GET: 485159.06 requests per second, p50=1.495 msec // p 15 
+
+     6.01%           584  kvcache  kvcache              [.] std::_Hashtable<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >, std::__detail::_Select1st, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<true, false, true> >::_M_find_before_node(unsigned long, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long) const
+     2.01%           194  kvcache  libc.so.6            [.] __memmove_avx_unaligned_erms
+     1.99%           193  kvcache  [kernel.kallsyms]    [k] __raw_callee_save___pv_queued_spin_unlock
+     1.76%           172  kvcache  [kernel.kallsyms]    [k] tcp_ack
+     1.67%           162  kvcache  [kernel.kallsyms]    [k] clear_bhb_loop
+     1.62%           157  kvcache  [kernel.kallsyms]    [k] do_syscall_64
+     1.44%           140  kvcache  [kernel.kallsyms]    [k] tcp_sendmsg_locked
+     1.32%           128  kvcache  [kernel.kallsyms]    [k] entry_SYSCALL_64
+     1.29%           125  kvcache  libc.so.6            [.] malloc
+     1.25%           120  kvcache  [kernel.kallsyms]    [k] __nf_conntrack_find_get
+     1.20%           116  kvcache  [kernel.kallsyms]    [k] __tcp_transmit_skb
+     1.03%           101  kvcache  [kernel.kallsyms]    [k] do_epoll_ctl
+     1.02%            99  kvcache  [kernel.kallsyms]    [k] skb_defer_free_flush
+     1.00%            97  kvcache  [kernel.kallsyms]    [k] skb_release_data
+     0.96%            94  kvcache  [kernel.kallsyms]    [k] _raw_spin_lock_irqsave
+     0.92%            89  kvcache  [kernel.kallsyms]    [k] read_hv_clock_tsc_cs
+     0.88%            86  kvcache  [kernel.kallsyms]    [k] kmem_cache_alloc_node_noprof
+     0.84%            81  kvcache  libc.so.6            [.] cfree@GLIBC_2.2.5
+     0.81%            77  kvcache  [kernel.kallsyms]    [k] tcp_recvmsg_locked
+     0.80%            78  kvcache  libc.so.6            [.] _int_free
+     0.80%            77  kvcache  [kernel.kallsyms]    [k] tcp_poll
+     0.79%            78  kvcache  kvcache              [.] std::_Hashtable<int, std::pair<int const, ClientContext>, std::allocator<std::pair<int const, ClientContext> >, std::__detail::_Select1st, std::equal_to<int>, std::hash<int>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::find(int const&) [clone .isra.0]
+     0.79%            77  kvcache  [kernel.kallsyms]    [k] _raw_spin_lock_bh
+     0.76%            73  kvcache  [kernel.kallsyms]    [k] __inet_lookup_established
+
+
+epoll_ctl EPOLL MOD in write data doing CTL every time, fixed the issue to call only when write_blocked then only i.e. EPOLLOUT is enabled so disable it 

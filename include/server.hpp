@@ -17,20 +17,23 @@
 #include "parser_strategy.hpp"
 #include "resp_parser.hpp"
 #include "query_executer.hpp"
-
-constexpr int MAX_EVENTS = 64;
-constexpr int BUFFER_SIZE = 4096;
+#include "global.hpp"
 
 struct ClientContext{
+    int client_fd;
     std::string output_buffer;
     std::unique_ptr<ParserStrategy> input_parser;
     bool writer_blocked;
     bool close_after_write;
-    ClientContext():writer_blocked(false), close_after_write(false){}
-    ClientContext(std::string_view parser):writer_blocked(false), close_after_write(false){
+    uint output_offset = 0;
+    ClientContext():client_fd(-1), writer_blocked(false), close_after_write(false){
+        output_buffer.reserve(BUFFER_SIZE);
+    }
+    ClientContext(int client_fd, std::string_view parser):client_fd(client_fd), writer_blocked(false), close_after_write(false){
         if(parser == "RESP"){
             input_parser = std::make_unique<RESPParser>();
         }
+        output_buffer.reserve(BUFFER_SIZE);
     }
 };
 
@@ -48,11 +51,11 @@ class PollingServer{
 
     void accept_connections();
 
-    void close_connection(int fd);
+    void close_connection(ClientContext* context);
 
-    void read_data(int fd);
+    bool read_data(ClientContext* context);
 
-    void write_data(int fd, bool from_read = false);
+    bool write_data(ClientContext* context, bool from_read = false);
 
     public:
     

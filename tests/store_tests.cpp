@@ -11,19 +11,18 @@ protected:
 
 TEST_F(StoreTest, StoresAndRetrievesValue) {
     ASSERT_TRUE(store.set_key_value("key1", "val1"));
-    EXPECT_EQ(store.get_value("key1"), std::make_pair(true, std::string("val1")));
+    EXPECT_EQ(*(store.get_value("key1")), std::string("val1"));
 }
 
 TEST_F(StoreTest, MissingKeyReturnsNotFound) {
-    EXPECT_EQ(store.get_value("missing"),
-              std::make_pair(false, std::string("No key found")));
+    EXPECT_EQ(store.get_value("missing"), nullptr);
     EXPECT_FALSE(store.exists_key("missing"));
 }
 
 TEST_F(StoreTest, UpdatingKeyReplacesPreviousValue) {
     ASSERT_TRUE(store.set_key_value("key", "first"));
     ASSERT_TRUE(store.set_key_value("key", "second"));
-    EXPECT_EQ(store.get_value("key"), std::make_pair(true, std::string("second")));
+    EXPECT_EQ(*(store.get_value("key")), std::string("second"));
 }
 
 TEST_F(StoreTest, AcceptsValuesAtConfiguredMaximumLengths) {
@@ -31,7 +30,7 @@ TEST_F(StoreTest, AcceptsValuesAtConfiguredMaximumLengths) {
     const std::string value(VALUE_MAX_SIZE, 'v');
 
     ASSERT_TRUE(store.set_key_value(key, value));
-    EXPECT_EQ(store.get_value(key), std::make_pair(true, value));
+    EXPECT_EQ(*(store.get_value(key)), value);
 }
 
 TEST_F(StoreTest, RejectsKeyOrValueLongerThanConfiguredMaximum) {
@@ -51,7 +50,7 @@ TEST_F(StoreTest, DeletingKeyReturnsWhetherItExisted) {
 TEST_F(StoreTest, EmptyKeyAndValueAreStored) {
     ASSERT_TRUE(store.set_key_value("", ""));
     EXPECT_TRUE(store.exists_key(""));
-    EXPECT_EQ(store.get_value(""), std::make_pair(true, std::string{}));
+    EXPECT_EQ(*(store.get_value("")), std::string{});
 }
 
 TEST_F(StoreTest, SeparateStoreInstancesDoNotShareData) {

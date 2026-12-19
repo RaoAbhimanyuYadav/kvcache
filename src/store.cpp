@@ -6,9 +6,10 @@ bool Store::set_key_value(const std::string& key, const std::string& val){
     return true;
 }
 
-std::pair<bool, std::string> Store::get_value(const std::string& key){
-    if(store.find(key) == store.end()) return std::make_pair(false, "No key found");
-    return std::make_pair(true, store[key]);
+const std::string* Store::get_value(const std::string& key) const {
+    auto it = store.find(key);
+    if (it == store.end()) return nullptr;
+    return &it->second;
 }
 
 bool Store::del_key_val(const std::string& key){

@@ -34,9 +34,9 @@ constexpr std::array<std::string_view, 5> SUPPORTED_COMMAND = {"PING", "GET", "S
 
 class QueryExecuter{
     public:
-    std::string execute(const std::vector<std::string> &args);
+    bool execute(const std::vector<std::string> &args, std::string &output_buffer);
 
     private:
-    std::string try_execution(const std::vector<std::string> &args);
+    bool try_execution(const std::vector<std::string> &args, std::string &output_buffer);
     Store store;
 };

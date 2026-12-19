@@ -10,7 +10,7 @@ class Store{
     public:
     bool set_key_value(const std::string& key, const std::string& val);
 
-    std::pair<bool, std::string> get_value(const std::string& key);
+    const std::string* get_value(const std::string& key) const ;
 
     bool del_key_val(const std::string& key);
     

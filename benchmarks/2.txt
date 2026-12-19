@@ -1,0 +1,30 @@
+GET: 545226.62 requests per second, p50=1.303 msec  // Instead of using Pipeline 1, started using pipeline 15
+
+
+     6.21%           584  kvcache  kvcache              [.] std::_Hashtable<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >, std::__detail::_Select1st, std::equal_to<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::hash<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<true, false, true> >::_M_find_before_node(unsigned long, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long) const
+     2.24%           211  kvcache  libc.so.6            [.] __memmove_avx_unaligned_erms
+     2.23%           210  kvcache  [kernel.kallsyms]    [k] __raw_callee_save___pv_queued_spin_unlock
+     1.84%           173  kvcache  [kernel.kallsyms]    [k] tcp_ack
+     1.30%           122  kvcache  [kernel.kallsyms]    [k] tcp_sendmsg_locked
+     1.29%           119  kvcache  [kernel.kallsyms]    [k] skb_release_data
+     1.27%           120  kvcache  [kernel.kallsyms]    [k] __nf_conntrack_find_get
+     1.27%           120  kvcache  [kernel.kallsyms]    [k] entry_SYSCALL_64
+     1.27%           120  kvcache  [kernel.kallsyms]    [k] clear_bhb_loop
+     1.14%           107  kvcache  [kernel.kallsyms]    [k] do_syscall_64
+     1.07%           101  kvcache  libc.so.6            [.] malloc
+     1.06%           100  kvcache  [kernel.kallsyms]    [k] __tcp_transmit_skb
+     1.04%            98  kvcache  [kernel.kallsyms]    [k] skb_defer_free_flush
+     1.03%            96  kvcache  [kernel.kallsyms]    [k] tcp_recvmsg_locked
+     1.03%            97  kvcache  [kernel.kallsyms]    [k] ep_poll_callback
+     0.95%            89  kvcache  [kernel.kallsyms]    [k] __inet_lookup_established
+     0.90%            85  kvcache  [kernel.kallsyms]    [k] _raw_spin_lock_irqsave
+     0.89%            81  kvcache  libc.so.6            [.] __memcmp_avx2_movbe
+     0.82%            78  kvcache  kvcache              [.] PollingServer::read_data(int)
+     0.80%            76  kvcache  kvcache              [.] std::_Hashtable<int, std::pair<int const, ClientContext>, std::allocator<std::pair<int const, ClientContext> >, std::__detail::_Select1st, std::equal_to<int>, std::hash<int>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::find(int const&) [clone .isra.0]
+     0.74%            70  kvcache  [kernel.kallsyms]    [k] _raw_spin_lock_bh
+     0.73%            69  kvcache  [kernel.kallsyms]    [k] nf_conntrack_tcp_packet
+     0.73%            68  kvcache  [kernel.kallsyms]    [k] ip_finish_output2
+     0.72%            68  kvcache  [kernel.kallsyms]    [k] kmem_cache_alloc_node_noprof
+
+_Hashtable find is unnessary so to remove replaced epoll context from fd to clientContext pointer
+this remove hash look-up for clientContext
