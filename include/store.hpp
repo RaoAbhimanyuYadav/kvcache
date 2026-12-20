@@ -8,14 +8,19 @@
 
 class Store{
     public:
-    bool set_key_value(const std::string& key, const std::string& val);
+    bool set_key_value(std::string_view key, std::string_view val);
 
-    const std::string* get_value(const std::string& key) const ;
+    const std::string* get_value(std::string_view key) const;
 
-    bool del_key_val(const std::string& key);
+    bool del_key_val(std::string_view key);
     
-    bool exists_key(const std::string& key);
+    bool exists_key(std::string_view key);
+
+    Store(){
+        lookup_key_.reserve(KEY_MAX_SIZE);
+    }
 
     private:
     std::unordered_map<std::string, std::string> store;
+    mutable std::string lookup_key_;
 };

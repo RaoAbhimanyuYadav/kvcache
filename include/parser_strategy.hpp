@@ -7,6 +7,7 @@
 #include <variant>
 #include <vector>
 
+#include "global.hpp"
 
 struct RESPObj;
 using RESPArray = std::vector<RESPObj>;
@@ -30,6 +31,7 @@ class ParserStrategy{
     public:
     ParserStrategy():pos(0){}
     virtual void feed(const char* chunk, std::size_t size) = 0;
+    virtual ParseResult try_parse_command(std::vector<std::string_view>& out_args, std::string_view& err_out) = 0;
     virtual ParseResult try_parse(RESPObj &out_obj) = 0;
     virtual void  extract_resp_obj(const RESPObj &obj, int depth=0) const = 0;
     virtual std::vector<std::string> get_command_array(const RESPObj &obj) const = 0;

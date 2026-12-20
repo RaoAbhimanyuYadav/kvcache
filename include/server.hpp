@@ -46,6 +46,7 @@ class PollingServer{
     std::unordered_map<int, ClientContext> client_data;
     std::string parser_method;
     std::unique_ptr<QueryExecuter> query_executer;
+    std::vector<std::string_view> cmd_args;
 
     void set_addr_reuse_opt();
 

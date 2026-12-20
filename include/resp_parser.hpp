@@ -34,6 +34,8 @@ class RESPParser:public ParserStrategy{
 
     void feed(const char* chunk, std::size_t size) override;
 
+    ParseResult try_parse_command(std::vector<std::string_view>& out_args, std::string_view& err_out) override;
+
     ParseResult try_parse(RESPObj &out_obj) override;
 
     void  extract_resp_obj(const RESPObj &obj, int depth=0) const override;

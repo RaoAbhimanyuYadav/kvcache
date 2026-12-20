@@ -8,6 +8,7 @@
 
 #include <stdexcept>
 #include <cassert>
+#include <charconv>
 
 #include "store.hpp"
 #include "global.hpp"
@@ -34,9 +35,9 @@ constexpr std::array<std::string_view, 5> SUPPORTED_COMMAND = {"PING", "GET", "S
 
 class QueryExecuter{
     public:
-    bool execute(const std::vector<std::string> &args, std::string &output_buffer);
+    bool execute(const std::vector<std::string_view> &args, std::string &output_buffer);
 
     private:
-    bool try_execution(const std::vector<std::string> &args, std::string &output_buffer);
+    bool try_execution(const std::vector<std::string_view> &args, std::string &output_buffer);
     Store store;
 };

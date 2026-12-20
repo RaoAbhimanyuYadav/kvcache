@@ -1,9 +1,13 @@
 #include "server.hpp"
 
 
-PollingServer::PollingServer():port(6379), server_ip("127.0.0.1"), events(MAX_EVENTS){}
+PollingServer::PollingServer():port(6379), server_ip("127.0.0.1"), events(MAX_EVENTS){
+    cmd_args.reserve(kMaxArrayLength);
+}
 
-PollingServer::PollingServer(std::string_view ip, const int port):port(port), server_ip(ip), events(MAX_EVENTS){}
+PollingServer::PollingServer(std::string_view ip, const int port):port(port), server_ip(ip), events(MAX_EVENTS){
+    cmd_args.reserve(kMaxArrayLength);
+}
 
 PollingServer::~PollingServer(){
     for (const auto& [fd, context] : client_data) {
@@ -86,20 +90,22 @@ bool PollingServer::read_data(ClientContext* context){
 
         context->input_parser->feed(raw_buffer, bytes_read);
     }
-    // std::cout<<"READING on Fd: "<<fd<<" ended \n";
-    RESPObj result;
     // Process complete requests already read even if EOF was observed in the
     // same drain. A hangup event can be delivered together with readable data.
+    std::string_view parse_err;
     ParseResult parse_status;
-    while((parse_status = context->input_parser->try_parse(result)) == ParseResult::Success){
-        std::vector<std::string> request_array = context->input_parser->get_command_array(result);
-        query_executer->execute(request_array, context->output_buffer);
+
+    while ((parse_status = context->input_parser->try_parse_command(cmd_args, parse_err)) == ParseResult::Success) {
+        query_executer->execute(cmd_args, context->output_buffer);
     }
-    if(parse_status == ParseResult::Rejection){
-        std::vector<std::string> request_array = context->input_parser->get_command_array(result);
-        query_executer->execute(request_array, context->output_buffer);
+
+    if (parse_status == ParseResult::Rejection) {
+        context->output_buffer.append("-ERR ", 5);
+        context->output_buffer.append(parse_err);
+        context->output_buffer.append("\r\n", 2);
         context->close_after_write = true;
     }
+
     if (peer_closed) context->close_after_write = true;
     return write_data(context, true);
 }

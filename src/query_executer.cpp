@@ -1,6 +1,6 @@
 #include "query_executer.hpp"
 
-bool QueryExecuter::execute(const std::vector<std::string> &args, std::string &output_buffer){
+bool QueryExecuter::execute(const std::vector<std::string_view> &args, std::string &output_buffer){
     try{
         try_execution(args, output_buffer);
     }catch(const InvalidNumberOfArgumentsExecption& err){
@@ -16,10 +16,10 @@ bool QueryExecuter::execute(const std::vector<std::string> &args, std::string &o
     return true;
 }
 
-bool QueryExecuter::try_execution(const std::vector<std::string> &args, std::string &output_buffer){
+bool QueryExecuter::try_execution(const std::vector<std::string_view> &args, std::string &output_buffer){
     // for(const auto&s:args) std::cout<<s<<" "; std::cout<<std::endl;
     if(args.size() == 0) throw InvalidNumberOfArgumentsExecption();
-    const std::string& cmd = args[0];
+    const std::string_view cmd = args[0];
     if(cmd == "PING"){
         if(args.size() != 1) throw InvalidNumberOfArgumentsExecption();
         output_buffer.append("+PONG\r\n");
@@ -32,18 +32,20 @@ bool QueryExecuter::try_execution(const std::vector<std::string> &args, std::str
             output_buffer.append("+OK\r\n");
             return true;
         }
-        throw FailedToExecuteExecption("Tried but failed, " + cmd);
+        throw FailedToExecuteExecption(std::string("Tried but failed, ").append(cmd));
     }
     if(cmd == "GET"){
         if(args.size() != 2) throw InvalidNumberOfArgumentsExecption();
         if(args[1].size() > KEY_MAX_SIZE) throw InvalidArgumentsLengthExecption();
         const std::string* value = store.get_value(args[1]);
         if(value){
+            char len_buf[VALUE_MAX_SIZE_DIGITS + 1]; 
+            auto [ptr, ec] = std::to_chars(len_buf, len_buf + sizeof(len_buf), value->size());
             output_buffer.push_back('$');
-            output_buffer.append(std::to_string(value->size()));
-            output_buffer.append("\r\n");
+            output_buffer.append(len_buf, ptr - len_buf);
+            output_buffer.append("\r\n", 2);
             output_buffer.append(*value);
-            output_buffer.append("\r\n");
+            output_buffer.append("\r\n", 2);
         }else{
             output_buffer.append("$-1\r\n");
         }
@@ -72,6 +74,7 @@ bool QueryExecuter::try_execution(const std::vector<std::string> &args, std::str
         return true;
     }
     if(cmd == "ERR"){
+        if (args.size() < 2) throw InvalidNumberOfArgumentsExecption(); // guard args[1] access
         output_buffer.append("-ERR ");
         output_buffer.append(args[1]);
         output_buffer.append("\r\n");

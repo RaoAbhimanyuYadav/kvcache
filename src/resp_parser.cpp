@@ -3,15 +3,6 @@
 #include <charconv>
 #include <system_error>
 
-namespace {
-
-constexpr std::size_t kParserCompactionThreshold = 1024;
-constexpr std::size_t kMaxRespLineLength = 64;
-constexpr std::size_t kMaxBulkStringLength = 64;
-constexpr std::int64_t kMaxArrayLength = 4;
-constexpr std::size_t kMaxNestingDepth = 1;
-
-}  // namespace
 
 void print_server_string(const std::string& server_data) {
     std::cout<<server_data.size()<<std::endl;
@@ -73,6 +64,104 @@ ParseResult RESPParser::try_parse(RESPObj &out_obj){
         out_obj = create_error_response("INVALID RESP FORMAT");
         return ParseResult::Rejection;
     }
+}
+
+ParseResult RESPParser::try_parse_command(std::vector<std::string_view>& out_args, std::string_view& err_out) {
+    out_args.clear();
+    if (pos >= data.size()) return ParseResult::Failure;
+
+    const std::size_t saved_pos = pos;
+    const char* buf = data.data();
+    const std::size_t n = data.size();
+
+    // Helper: read integer line ending in \r\n without exceptions
+    auto read_int_line = [&](std::int64_t& val) -> ParseResult {
+        const std::size_t start = pos;
+        const std::size_t max_end = std::min(n, start + kMaxRespLineLength + 2);
+        std::size_t crlf = start;
+        while (crlf + 1 < max_end) {
+            if (buf[crlf] == '\r' && buf[crlf + 1] == '\n') break;
+            ++crlf;
+        }
+        if (crlf + 1 >= max_end) {
+            if (n - start > kMaxRespLineLength) {
+                err_out = "RESP line exceeds the maximum length";
+                return ParseResult::Rejection;
+            }
+            return ParseResult::Failure; // incomplete
+        }
+        auto [ptr, ec] = std::from_chars(buf + start, buf + crlf, val);
+        if (ec != std::errc{} || ptr != buf + crlf) {
+            err_out = "Expected a valid integer";
+            return ParseResult::Rejection;
+        }
+        pos = crlf + 2;
+        return ParseResult::Success;
+    };
+
+    // Expect RESP Array: *<count>\r\n
+    if (buf[pos++] != '*') {
+        err_out = "Expected RESP array";
+        pos = n;
+        return ParseResult::Rejection;
+    }
+
+    std::int64_t count = 0;
+    ParseResult st = read_int_line(count);
+    if (st != ParseResult::Success) {
+        pos = (st == ParseResult::Failure) ? saved_pos : n;
+        return st;
+    }
+    if (count <= 0 || count > kMaxArrayLength) {
+        err_out = "Invalid array length";
+        pos = n;
+        return ParseResult::Rejection;
+    }
+
+    // Parse each bulk string: $<len>\r\n<payload>\r\n
+    for (std::int64_t i = 0; i < count; ++i) {
+        if (pos >= n) {
+            pos = saved_pos;
+            return ParseResult::Failure;
+        }
+        if (buf[pos++] != '$') {
+            err_out = "Expected bulk string";
+            pos = n;
+            return ParseResult::Rejection;
+        }
+
+        std::int64_t len = 0;
+        st = read_int_line(len);
+        if (st != ParseResult::Success) {
+            pos = (st == ParseResult::Failure) ? saved_pos : n;
+            return st;
+        }
+        if (len < 0 || len > kMaxBulkStringLength) {
+            err_out = "Invalid bulk string length";
+            pos = n;
+            return ParseResult::Rejection;
+        }
+
+        const std::size_t payload_len = static_cast<std::size_t>(len);
+        if (n - pos < payload_len + 2) {
+            pos = saved_pos;
+            return ParseResult::Failure; // incomplete frame
+        }
+
+        const char* payload_ptr = buf + pos;
+        pos += payload_len;
+        if (buf[pos] != '\r' || buf[pos + 1] != '\n') {
+            err_out = "Malformed Bulk String: missing trailing CRLF";
+            pos = n;
+            return ParseResult::Rejection;
+        }
+        pos += 2;
+
+        // Zero copy: just stores (pointer, length)
+        out_args.emplace_back(payload_ptr, payload_len);
+    }
+
+    return ParseResult::Success;
 }
 
 

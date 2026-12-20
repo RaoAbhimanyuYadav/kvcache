@@ -8,7 +8,7 @@
 class QueryExecuterTest : public ::testing::Test {
 protected:
     QueryExecuter executor;
-    std::string execute(const std::vector<std::string>& args) {
+    std::string execute(const std::vector<std::string_view>& args) {
         std::string output_buffer;
         executor.execute(args, output_buffer);
         return output_buffer;
