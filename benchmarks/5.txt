@@ -1,0 +1,31 @@
+GET: 1525227.38 requests per second, p50=0.447 msec
+
+    21.85%          2093  kvcache  kvcache              [.] Store::get_value[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >) const
+    13.95%          1330  kvcache  libc.so.6            [.] __memcmp_avx2_movbe
+     7.94%           760  kvcache  libc.so.6            [.] __memmove_avx_unaligned_erms
+     2.56%           243  kvcache  kvcache              [.] RESPParser::try_parse_command(std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >&, std::basic_string_view<char, std::char_traits<char> >&)
+     1.83%           174  kvcache  kvcache              [.] std::enable_if<std::__or_<std::__or_<std::is_same<std::remove_cv<long>::type, signed char>, std::is_same<std::remove_cv<long>::type, short>, std::is_same<std::remove_cv<long>::type, int>, std::is_same<std::remove_cv<long>::type, long>, std::is_same<std::remove_cv<long>::type, long long> >, std::__or_<std::is_same<std::remove_cv<long>::type, unsigned char>, std::is_same<std::remove_cv<long>::type, unsigned short>, std::is_same<std::remove_cv<long>::type, unsigned int>, std::is_same<std::remove_cv<long>::type, unsigned long>, std::is_same<std::remove_cv<long>::type, unsigned long long> >, std::is_same<char, std::remove_cv<long>::type> >::value, std::from_chars_result>::type std::from_chars<long>(char const*, char const*, long&, int)
+     1.49%           141  kvcache  kvcache              [.] QueryExecuter::try_execution(std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&)
+     1.45%           139  kvcache  libstdc++.so.6.0.33  [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_append(char const*, unsigned long)
+     0.98%            93  kvcache  [kernel.kallsyms]    [k] 0xffffffff96250fa4
+     0.56%            53  kvcache  [kernel.kallsyms]    [k] 0xffffffff9623882a
+     0.51%            48  kvcache  [kernel.kallsyms]    [k] 0xffffffff96250673
+     0.49%            46  kvcache  libc.so.6            [.] read
+     0.42%            40  kvcache  kvcache              [.] PollingServer::read_data(ClientContext*)
+     0.40%            38  kvcache  [kernel.kallsyms]    [k] 0xffffffff96250e0f
+     0.37%            35  kvcache  [kernel.kallsyms]    [k] 0xffffffff95efb52f
+     0.37%            35  kvcache  [kernel.kallsyms]    [k] 0xffffffff95000080
+     0.32%            31  kvcache  [kernel.kallsyms]    [k] 0xffffffff96039006
+     0.32%            30  kvcache  [kernel.kallsyms]    [k] 0xffffffff960b3ccf
+     0.31%            30  kvcache  [kernel.kallsyms]    [k] 0xffffffff962381db
+     0.31%            29  kvcache  [kernel.kallsyms]    [k] 0xffffffff95f66ca0
+     0.28%            27  kvcache  kvcache              [.] PollingServer::write_data(ClientContext*, bool)
+     0.27%            26  kvcache  [kernel.kallsyms]    [k] 0xffffffff960a6208
+     0.26%            25  kvcache  [kernel.kallsyms]    [k] 0xffffffff9532e672
+     0.25%            24  kvcache  [kernel.kallsyms]    [k] 0xffffffff95f4d76b
+     0.24%            23  kvcache  [kernel.kallsyms]    [k] 0xffffffff955d5ccb
+
+
+13.95% in __memcmp_avx2_movbe
+Even though slots_[] is a flat, contiguous array, comparing slots_[idx].key == key has to follow slots_[idx].key.data_ptr
+Key length $\ge$ 16 bytes (SSO misses) Small string optimsization

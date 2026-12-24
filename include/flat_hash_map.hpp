@@ -6,6 +6,9 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <cstring>
+
+#include "global.hpp"
 
 class FlatHashMap {
 public:
@@ -23,7 +26,7 @@ public:
         while (true) {
             const std::uint8_t c = ctrl_[idx];
             if (c == kEmpty) return nullptr;
-            if (c == tag && slots_[idx].key == key) {
+            if (c == tag && slots_[idx].key.view() == key) {
                 return &slots_[idx].value;
             }
             idx = (idx + 1) & mask_;
@@ -52,14 +55,14 @@ public:
                 const std::size_t target = (first_tombstone != kNoIndex) ? first_tombstone : idx;
                 if (first_tombstone != kNoIndex) --tombstones_;
                 ctrl_[target] = tag;
-                slots_[target].key.assign(key.data(), key.size());
+                slots_[target].key.assign(key);
                 slots_[target].value.assign(value.data(), value.size());
                 ++size_;
                 return true;
             }
             if (c == kDeleted) {
                 if (first_tombstone == kNoIndex) first_tombstone = idx;
-            } else if (c == tag && slots_[idx].key == key) {
+            } else if (c == tag && slots_[idx].key.view() == key) {
                 // Key exists: update value in place (reuses string capacity)
                 slots_[idx].value.assign(value.data(), value.size());
                 return true;
@@ -76,7 +79,7 @@ public:
         while (true) {
             const std::uint8_t c = ctrl_[idx];
             if (c == kEmpty) return false;
-            if (c == tag && slots_[idx].key == key) {
+            if (c == tag && slots_[idx].key.view() == key) {
                 ctrl_[idx] = kDeleted;
                 slots_[idx].key.clear();
                 slots_[idx].value.clear();
@@ -95,8 +98,71 @@ private:
     static constexpr std::uint8_t kDeleted = 0x01;
     static constexpr std::size_t  kNoIndex = static_cast<std::size_t>(-1);
 
+    struct InlineKey {
+
+        union {
+            char inline_buf[kMaxKeySize+1];
+            char* heap_ptr;
+        };
+        std::size_t len = 0;
+
+        InlineKey() noexcept : heap_ptr(nullptr), len(0) {}
+        ~InlineKey() { clear(); }
+
+        InlineKey(const InlineKey&) = delete;
+        InlineKey& operator=(const InlineKey&) = delete;
+
+        InlineKey(InlineKey&& other) noexcept : len(other.len) {
+            if (len <= kMaxKeySize) {
+                if (len > 0) std::memcpy(inline_buf, other.inline_buf, len);
+            } else {
+                heap_ptr = other.heap_ptr;
+                other.heap_ptr = nullptr;
+            }
+            other.len = 0;
+        }
+
+        InlineKey& operator=(InlineKey&& other) noexcept {
+            if (this != &other) {
+                clear();
+                len = other.len;
+                if (len <= kMaxKeySize) {
+                    if (len > 0) std::memcpy(inline_buf, other.inline_buf, len);
+                } else {
+                    heap_ptr = other.heap_ptr;
+                    other.heap_ptr = nullptr;
+                }
+                other.len = 0;
+            }
+            return *this;
+        }
+
+        std::string_view view() const noexcept {
+            return std::string_view(len <= kMaxKeySize ? inline_buf : heap_ptr, len);
+        }
+
+        void assign(std::string_view sv) {
+            clear();
+            len = sv.size();
+            if (len <= kMaxKeySize) {
+                if (len > 0) std::memcpy(inline_buf, sv.data(), len);
+            } else {
+                heap_ptr = new char[len];
+                std::memcpy(heap_ptr, sv.data(), len);
+            }
+        }
+
+        void clear() noexcept {
+            if (len > kMaxKeySize && heap_ptr != nullptr) {
+                delete[] heap_ptr;
+                heap_ptr = nullptr;
+            }
+            len = 0;
+        }
+    };
+
     struct Slot {
-        std::string key;
+        InlineKey key;
         std::string value;
     };
 
@@ -143,7 +209,7 @@ private:
 
         for (std::size_t i = 0; i < old_ctrl.size(); ++i) {
             if (old_ctrl[i] < 0x80) continue; // skip empty & tombstones
-            const std::uint64_t h = hash_sv(old_slots[i].key);
+            const std::uint64_t h = hash_sv(old_slots[i].key.view());
             const std::uint8_t tag = h2(h);
             std::size_t idx = h & mask_;
             while (ctrl_[idx] != kEmpty) {
@@ -154,4 +220,6 @@ private:
             ++size_;
         }
     }
+
+    
 };
