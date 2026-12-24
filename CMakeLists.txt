@@ -114,6 +114,13 @@ add_executable(server_tests tests/server_tests.cpp)
 target_link_libraries(server_tests PRIVATE gtest_main kvcache_server)
 gtest_discover_tests(server_tests)
 
+# --------------------------------------------------
+# Flat Hash Map Tests
+# --------------------------------------------------
+
+add_executable(flat_hash_map_tests tests/flat_hash_map_tests.cpp)
+target_link_libraries(flat_hash_map_tests PRIVATE gtest_main)
+gtest_discover_tests(flat_hash_map_tests)
 
 # --------------------------------------------------
 # Tests Discovery

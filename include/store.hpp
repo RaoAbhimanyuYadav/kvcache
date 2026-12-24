@@ -1,9 +1,9 @@
 #pragma once
 
-#include <unordered_map>
 #include <utility>
 #include <string>
 
+#include "flat_hash_map.hpp"
 #include "global.hpp"
 
 class Store{
@@ -17,10 +17,9 @@ class Store{
     bool exists_key(std::string_view key);
 
     Store(){
-        lookup_key_.reserve(KEY_MAX_SIZE);
+        store = FlatHashMap(kKeys);
     }
 
     private:
-    std::unordered_map<std::string, std::string> store;
-    mutable std::string lookup_key_;
+    FlatHashMap store;
 };
