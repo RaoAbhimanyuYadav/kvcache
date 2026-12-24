@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <random>
 #include <string>
 #include <string_view>
@@ -11,7 +12,7 @@ TEST(FlatHashMapTest, BasicSetGetContainsErase) {
     FlatHashMap map(16);
 
     EXPECT_EQ(map.size(), 0u);
-    EXPECT_EQ(map.get("missing"), nullptr);
+    EXPECT_FALSE(map.get("missing").has_value());
     EXPECT_FALSE(map.contains("missing"));
     EXPECT_FALSE(map.erase("missing"));
 
@@ -19,17 +20,17 @@ TEST(FlatHashMapTest, BasicSetGetContainsErase) {
     EXPECT_TRUE(map.set("k2", "v2"));
     EXPECT_EQ(map.size(), 2u);
 
-    ASSERT_NE(map.get("k1"), nullptr);
+    ASSERT_TRUE(map.get("k1").has_value());
     EXPECT_EQ(*map.get("k1"), "v1");
     EXPECT_TRUE(map.contains("k2"));
 
     EXPECT_TRUE(map.erase("k1"));
     EXPECT_EQ(map.size(), 1u);
-    EXPECT_EQ(map.get("k1"), nullptr);
+    EXPECT_FALSE(map.get("k1").has_value());
     EXPECT_FALSE(map.contains("k1"));
     EXPECT_FALSE(map.erase("k1")); // second erase returns false
 
-    ASSERT_NE(map.get("k2"), nullptr);
+    ASSERT_TRUE(map.get("k2").has_value());
     EXPECT_EQ(*map.get("k2"), "v2");
 }
 
@@ -39,15 +40,17 @@ TEST(FlatHashMapTest, UpdateExistingKeyInPlace) {
     map.set("user:1", "short");
     map.set("user:1", "a_much_longer_value_that_exceeds_sso_buffer");
     EXPECT_EQ(map.size(), 1u);
-    ASSERT_NE(map.get("user:1"), nullptr);
+    ASSERT_TRUE(map.get("user:1").has_value());
     EXPECT_EQ(*map.get("user:1"), "a_much_longer_value_that_exceeds_sso_buffer");
 
     map.set("user:1", "tiny");
     EXPECT_EQ(map.size(), 1u);
+    ASSERT_TRUE(map.get("user:1").has_value());
     EXPECT_EQ(*map.get("user:1"), "tiny");
 
     map.set("user:1", "");
     EXPECT_EQ(map.size(), 1u);
+    ASSERT_TRUE(map.get("user:1").has_value());
     EXPECT_EQ(*map.get("user:1"), "");
 }
 
@@ -55,16 +58,16 @@ TEST(FlatHashMapTest, EmptyAndBinarySafeKeysAndValues) {
     FlatHashMap map(16);
 
     map.set("", "empty_key_val");
-    ASSERT_NE(map.get(""), nullptr);
+    ASSERT_TRUE(map.get("").has_value());
     EXPECT_EQ(*map.get(""), "empty_key_val");
 
     std::string bin_key("a\0b\0c", 5);
     std::string bin_val("x\0y\0z", 5);
     map.set(bin_key, bin_val);
 
-    ASSERT_NE(map.get(bin_key), nullptr);
+    ASSERT_TRUE(map.get(bin_key).has_value());
     EXPECT_EQ(*map.get(bin_key), bin_val);
-    EXPECT_EQ(map.get("a"), nullptr); // must not stop at embedded null
+    EXPECT_FALSE(map.get("a").has_value()); // must not stop at embedded null
 }
 
 TEST(FlatHashMapTest, LargeInsertAndMultipleRehashes) {
@@ -81,8 +84,8 @@ TEST(FlatHashMapTest, LargeInsertAndMultipleRehashes) {
     for (int i = 0; i < kCount; ++i) {
         std::string key = "key:" + std::to_string(i);
         std::string expected = "val:" + std::to_string(i * 3);
-        const std::string* actual = map.get(key);
-        ASSERT_NE(actual, nullptr) << "Missing key: " << key;
+        std::optional<std::string_view> actual = map.get(key);
+        ASSERT_TRUE(actual.has_value()) << "Missing key: " << key;
         EXPECT_EQ(*actual, expected);
     }
 }
@@ -101,8 +104,9 @@ TEST(FlatHashMapTest, TombstoneReuseAndNoDuplicates) {
 
     // Remaining 10 keys must still be reachable across tombstones
     for (int i = 90; i < 100; ++i) {
-        ASSERT_NE(map.get("k" + std::to_string(i)), nullptr);
-        EXPECT_EQ(*map.get("k" + std::to_string(i)), "v" + std::to_string(i));
+        auto val = map.get("k" + std::to_string(i));
+        ASSERT_TRUE(val.has_value());
+        EXPECT_EQ(*val, "v" + std::to_string(i));
     }
 
     // Updating a surviving key after tombstones must NOT create a duplicate
@@ -112,8 +116,9 @@ TEST(FlatHashMapTest, TombstoneReuseAndNoDuplicates) {
     EXPECT_EQ(map.size(), 10u);
 
     for (int i = 90; i < 100; ++i) {
-        ASSERT_NE(map.get("k" + std::to_string(i)), nullptr);
-        EXPECT_EQ(*map.get("k" + std::to_string(i)), "updated_" + std::to_string(i));
+        auto val = map.get("k" + std::to_string(i));
+        ASSERT_TRUE(val.has_value());
+        EXPECT_EQ(*val, "updated_" + std::to_string(i));
     }
 }
 
@@ -125,7 +130,7 @@ TEST(FlatHashMapTest, HeavyTombstoneChurnTriggersRehash) {
     for (int i = 0; i < 5000; ++i) {
         std::string key = "ephemeral_" + std::to_string(i);
         map.set(key, "payload");
-        ASSERT_NE(map.get(key), nullptr);
+        ASSERT_TRUE(map.get(key).has_value());
         EXPECT_TRUE(map.erase(key));
         EXPECT_EQ(map.size(), 0u);
     }
@@ -151,12 +156,12 @@ TEST(FlatHashMapTest, RandomizedDifferentialAgainstStdUnorderedMap) {
             ref[key] = val;
         } else if (op < 75) {
             // GET
-            const std::string* got = flat.get(key);
+            std::optional<std::string_view> got = flat.get(key);
             auto it = ref.find(key);
             if (it == ref.end()) {
-                EXPECT_EQ(got, nullptr) << "step=" << step << " key=" << key;
+                EXPECT_FALSE(got.has_value()) << "step=" << step << " key=" << key;
             } else {
-                ASSERT_NE(got, nullptr) << "step=" << step << " key=" << key;
+                ASSERT_TRUE(got.has_value()) << "step=" << step << " key=" << key;
                 EXPECT_EQ(*got, it->second) << "step=" << step << " key=" << key;
             }
         } else {

@@ -1,0 +1,94 @@
+GET: 1597495.38 requests per second, p50=0.423 msec
+
+    24.41%          2391  kvcache  kvcache              [.] Store::get_value[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >) const
+    15.16%          1487  kvcache  libc.so.6            [.] __memmove_avx_unaligned_erms
+     2.85%           280  kvcache  kvcache              [.] RESPParser::try_parse_command(std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >&, std::basic_string_view<char, std::char_traits<char> >&)
+     1.93%           189  kvcache  libc.so.6            [.] __memcmp_avx2_movbe
+     1.89%           185  kvcache  kvcache              [.] std::enable_if<std::__or_<std::__or_<std::is_same<std::remove_cv<long>::type, signed char>, std::is_same<std::remove_cv<long>::type, short>, std::is_same<std::remove_cv<long>::type, int>, std::is_same<std::remove_cv<long>::type, long>, std::is_same<std::remove_cv<long>::type, long long> >, std::__or_<std::is_same<std::remove_cv<long>::type, unsigned char>, std::is_same<std::remove_cv<long>::type, unsigned short>, std::is_same<std::remove_cv<long>::type, unsigned int>, std::is_same<std::remove_cv<long>::type, unsigned long>, std::is_same<std::remove_cv<long>::type, unsigned long long> >, std::is_same<char, std::remove_cv<long>::type> >::value, std::from_chars_result>::type std::from_chars<long>(char const*, char const*, long&, int)
+     1.52%           149  kvcache  kvcache              [.] QueryExecuter::try_execution(std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&)
+     1.26%           122  kvcache  libstdc++.so.6.0.33  [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_append(char const*, unsigned long)
+     1.10%           108  kvcache  [kernel.kallsyms]    [k] 0xffffffff96250fa4
+     0.75%            73  kvcache  [kernel.kallsyms]    [k] 0xffffffff9623882a
+     0.65%            63  kvcache  kvcache              [.] PollingServer::read_data(ClientContext*)
+     0.50%            49  kvcache  libc.so.6            [.] read
+     0.50%            49  kvcache  [kernel.kallsyms]    [k] 0xffffffff96250673
+     0.46%            45  kvcache  [kernel.kallsyms]    [k] 0xffffffff96250e0f
+     0.43%            42  kvcache  [kernel.kallsyms]    [k] 0xffffffff96039006
+     0.40%            39  kvcache  [kernel.kallsyms]    [k] 0xffffffff95efb52f
+     0.38%            37  kvcache  kvcache              [.] PollingServer::run()
+     0.37%            36  kvcache  [kernel.kallsyms]    [k] 0xffffffff962381db
+     0.35%            34  kvcache  [kernel.kallsyms]    [k] 0xffffffff95f66ca0
+     0.34%            33  kvcache  [kernel.kallsyms]    [k] 0xffffffff95f5994a
+     0.32%            31  kvcache  kvcache              [.] PollingServer::write_data(ClientContext*, bool)
+     0.30%            29  kvcache  [kernel.kallsyms]    [k] 0xffffffff95f4d76b
+     0.30%            29  kvcache  [kernel.kallsyms]    [k] 0xffffffff95f66c95
+     0.29%            28  kvcache  [kernel.kallsyms]    [k] 0xffffffff9623d13c
+     0.29%            28  kvcache  [kernel.kallsyms]    [k] 0xffffffff9609ac9a
+
+
+
+====== GET ======
+  50000010 requests completed in 31.08 seconds
+  50 parallel clients
+  64 bytes payload
+  keep alive: 1
+  multi-thread: no
+
+Latency by percentile distribution:
+0.000% <= 0.191 milliseconds (cumulative count 90)
+50.000% <= 0.415 milliseconds (cumulative count 28005470)
+75.000% <= 0.471 milliseconds (cumulative count 37846385)
+87.500% <= 0.543 milliseconds (cumulative count 44102900)
+93.750% <= 0.615 milliseconds (cumulative count 47117120)
+96.875% <= 0.687 milliseconds (cumulative count 48474740)
+98.438% <= 0.791 milliseconds (cumulative count 49244330)
+99.219% <= 0.967 milliseconds (cumulative count 49612835)
+99.609% <= 1.159 milliseconds (cumulative count 49806440)
+99.805% <= 1.375 milliseconds (cumulative count 49902155)
+99.902% <= 1.623 milliseconds (cumulative count 49950920)
+99.951% <= 1.903 milliseconds (cumulative count 49975055)
+99.976% <= 2.271 milliseconds (cumulative count 49987265)
+99.988% <= 2.503 milliseconds (cumulative count 49993325)
+99.994% <= 2.727 milliseconds (cumulative count 49996280)
+99.997% <= 2.879 milliseconds (cumulative count 49997810)
+99.998% <= 3.111 milliseconds (cumulative count 49998620)
+99.999% <= 3.183 milliseconds (cumulative count 49998935)
+100.000% <= 3.239 milliseconds (cumulative count 49999175)
+100.000% <= 3.255 milliseconds (cumulative count 49999220)
+100.000% <= 3.263 milliseconds (cumulative count 49999265)
+100.000% <= 3.271 milliseconds (cumulative count 49999310)
+100.000% <= 3.271 milliseconds (cumulative count 49999310)
+
+Cumulative distribution of latencies:
+0.000% <= 0.103 milliseconds (cumulative count 0)
+0.007% <= 0.207 milliseconds (cumulative count 3315)
+1.032% <= 0.303 milliseconds (cumulative count 515760)
+48.283% <= 0.407 milliseconds (cumulative count 24141300)
+82.684% <= 0.503 milliseconds (cumulative count 41341310)
+93.735% <= 0.607 milliseconds (cumulative count 46866770)
+97.338% <= 0.703 milliseconds (cumulative count 48668405)
+98.601% <= 0.807 milliseconds (cumulative count 49299875)
+99.035% <= 0.903 milliseconds (cumulative count 49516790)
+99.322% <= 1.007 milliseconds (cumulative count 49660535)
+99.528% <= 1.103 milliseconds (cumulative count 49763225)
+99.670% <= 1.207 milliseconds (cumulative count 49834325)
+99.757% <= 1.303 milliseconds (cumulative count 49877705)
+99.825% <= 1.407 milliseconds (cumulative count 49911935)
+99.866% <= 1.503 milliseconds (cumulative count 49932275)
+99.899% <= 1.607 milliseconds (cumulative count 49948640)
+99.924% <= 1.703 milliseconds (cumulative count 49961240)
+99.943% <= 1.807 milliseconds (cumulative count 49970600)
+99.951% <= 1.903 milliseconds (cumulative count 49975055)
+99.959% <= 2.007 milliseconds (cumulative count 49978640)
+99.963% <= 2.103 milliseconds (cumulative count 49981040)
+99.998% <= 3.103 milliseconds (cumulative count 49998470)
+100.000% <= 4.103 milliseconds (cumulative count 49999310)
+
+Summary:
+  throughput summary: 1608596.62 requests per second
+  latency summary (msec):
+          avg       min       p50       p95       p99       max
+        0.447     0.184     0.415     0.631     0.895     3.271
+
+
+Changing string value to Inline Value 

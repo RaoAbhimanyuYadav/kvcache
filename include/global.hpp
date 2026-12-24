@@ -2,16 +2,13 @@
 
 #include <cstdint>
 
-#define KEY_MAX_SIZE 64
-#define VALUE_MAX_SIZE 64
-#define VALUE_MAX_SIZE_DIGITS 2
-
 constexpr int MAX_EVENTS = 64;
 constexpr int BUFFER_SIZE = 4096;
 
 constexpr std::size_t kKeys = static_cast<std::size_t>(1) << 20; // 1 million keys
 constexpr std::size_t kMaxKeySize = 64;
 constexpr std::size_t kMaxValueSize = 64;
+constexpr std::size_t kMaxValueSizeDigits = 2;
 
 constexpr std::size_t kParserCompactionThreshold = 1024;
 constexpr std::size_t kMaxRespLineLength = 64;

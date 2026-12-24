@@ -10,7 +10,7 @@ class Store{
     public:
     bool set_key_value(std::string_view key, std::string_view val);
 
-    const std::string* get_value(std::string_view key) const;
+    std::optional<std::string_view> get_value(std::string_view key) const;
 
     bool del_key_val(std::string_view key);
     

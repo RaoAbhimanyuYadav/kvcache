@@ -55,8 +55,8 @@ TEST_F(QueryExecuterTest, EmptyValueIsDifferentFromMissingKey) {
 }
 
 TEST_F(QueryExecuterTest, AcceptsMaximumConfiguredKeyAndValueLengths) {
-    const std::string key(KEY_MAX_SIZE, 'k');
-    const std::string value(VALUE_MAX_SIZE, 'v');
+    const std::string key(kMaxKeySize, 'k');
+    const std::string value(kMaxValueSize, 'v');
 
     EXPECT_EQ(execute({"SET", key, value}), "+OK\r\n");
     EXPECT_EQ(execute({"GET", key}),
@@ -64,11 +64,11 @@ TEST_F(QueryExecuterTest, AcceptsMaximumConfiguredKeyAndValueLengths) {
 }
 
 TEST_F(QueryExecuterTest, RejectsKeysAndValuesOverConfiguredLimits) {
-    EXPECT_EQ(execute({"SET", std::string(KEY_MAX_SIZE + 1, 'k'), "v"}),
+    EXPECT_EQ(execute({"SET", std::string(kMaxKeySize + 1, 'k'), "v"}),
               "-ERR Invalid argument Size.\r\n");
-    EXPECT_EQ(execute({"SET", "key", std::string(VALUE_MAX_SIZE + 1, 'v')}),
+    EXPECT_EQ(execute({"SET", "key", std::string(kMaxValueSize + 1, 'v')}),
               "-ERR Invalid argument Size.\r\n");
-    EXPECT_EQ(execute({"GET", std::string(KEY_MAX_SIZE + 1, 'k')}),
+    EXPECT_EQ(execute({"GET", std::string(kMaxKeySize + 1, 'k')}),
               "-ERR Invalid argument Size.\r\n");
 }
 

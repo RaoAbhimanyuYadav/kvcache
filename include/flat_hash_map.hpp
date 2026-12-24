@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 #include <cstring>
+#include <optional>
 
 #include "global.hpp"
 
@@ -18,23 +19,23 @@ public:
         allocate(cap);
     }
 
-    const std::string* get(std::string_view key) const noexcept {
+    std::optional<std::string_view> get(std::string_view key) const noexcept {
         const std::uint64_t h = hash_sv(key);
         const std::uint8_t tag = h2(h);
         std::size_t idx = h & mask_;
 
         while (true) {
             const std::uint8_t c = ctrl_[idx];
-            if (c == kEmpty) return nullptr;
+            if (c == kEmpty) return std::nullopt;
             if (c == tag && slots_[idx].key.view() == key) {
-                return &slots_[idx].value;
+                return slots_[idx].value.view();
             }
             idx = (idx + 1) & mask_;
         }
     }
 
     bool contains(std::string_view key) const noexcept {
-        return get(key) != nullptr;
+        return get(key).has_value();
     }
 
     bool set(std::string_view key, std::string_view value) {
@@ -56,7 +57,7 @@ public:
                 if (first_tombstone != kNoIndex) --tombstones_;
                 ctrl_[target] = tag;
                 slots_[target].key.assign(key);
-                slots_[target].value.assign(value.data(), value.size());
+                slots_[target].value.assign(value);
                 ++size_;
                 return true;
             }
@@ -64,7 +65,7 @@ public:
                 if (first_tombstone == kNoIndex) first_tombstone = idx;
             } else if (c == tag && slots_[idx].key.view() == key) {
                 // Key exists: update value in place (reuses string capacity)
-                slots_[idx].value.assign(value.data(), value.size());
+                slots_[idx].value.assign(value);
                 return true;
             }
             idx = (idx + 1) & mask_;
@@ -98,7 +99,7 @@ private:
     static constexpr std::uint8_t kDeleted = 0x01;
     static constexpr std::size_t  kNoIndex = static_cast<std::size_t>(-1);
 
-    struct InlineKey {
+    struct InlineString {
 
         union {
             char inline_buf[kMaxKeySize+1];
@@ -106,13 +107,13 @@ private:
         };
         std::size_t len = 0;
 
-        InlineKey() noexcept : heap_ptr(nullptr), len(0) {}
-        ~InlineKey() { clear(); }
+        InlineString() noexcept : heap_ptr(nullptr), len(0) {}
+        ~InlineString() { clear(); }
 
-        InlineKey(const InlineKey&) = delete;
-        InlineKey& operator=(const InlineKey&) = delete;
+        InlineString(const InlineString&) = delete;
+        InlineString& operator=(const InlineString&) = delete;
 
-        InlineKey(InlineKey&& other) noexcept : len(other.len) {
+        InlineString(InlineString&& other) noexcept : len(other.len) {
             if (len <= kMaxKeySize) {
                 if (len > 0) std::memcpy(inline_buf, other.inline_buf, len);
             } else {
@@ -122,7 +123,7 @@ private:
             other.len = 0;
         }
 
-        InlineKey& operator=(InlineKey&& other) noexcept {
+        InlineString& operator=(InlineString&& other) noexcept {
             if (this != &other) {
                 clear();
                 len = other.len;
@@ -162,8 +163,8 @@ private:
     };
 
     struct Slot {
-        InlineKey key;
-        std::string value;
+        InlineString key;
+        InlineString value;
     };
 
     std::vector<std::uint8_t> ctrl_; /*slot status: 0x0->Empty 0x1->tombstone 0x80-0xFF remaining 7 bit contain fingerprint h2*/

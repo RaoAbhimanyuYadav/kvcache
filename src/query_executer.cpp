@@ -27,7 +27,7 @@ bool QueryExecuter::try_execution(const std::vector<std::string_view> &args, std
     }
     if(cmd == "SET") {
         if(args.size() != 3) throw InvalidNumberOfArgumentsExecption();
-        if(args[1].size() > KEY_MAX_SIZE || args[2].size() > VALUE_MAX_SIZE) throw InvalidArgumentsLengthExecption();
+        if(args[1].size() > kMaxKeySize || args[2].size() > kMaxValueSize) throw InvalidArgumentsLengthExecption();
         if(store.set_key_value(args[1], args[2])){
             output_buffer.append("+OK\r\n");
             return true;
@@ -36,24 +36,24 @@ bool QueryExecuter::try_execution(const std::vector<std::string_view> &args, std
     }
     if(cmd == "GET"){
         if(args.size() != 2) throw InvalidNumberOfArgumentsExecption();
-        if(args[1].size() > KEY_MAX_SIZE) throw InvalidArgumentsLengthExecption();
-        const std::string* value = store.get_value(args[1]);
+        if(args[1].size() > kMaxKeySize) throw InvalidArgumentsLengthExecption();
+        std::optional<std::string_view> value = store.get_value(args[1]);
         if(value){
-            char len_buf[VALUE_MAX_SIZE_DIGITS + 1]; 
+            char len_buf[kMaxValueSizeDigits + 1]; 
             auto [ptr, ec] = std::to_chars(len_buf, len_buf + sizeof(len_buf), value->size());
             output_buffer.push_back('$');
             output_buffer.append(len_buf, ptr - len_buf);
             output_buffer.append("\r\n", 2);
-            output_buffer.append(*value);
+            output_buffer.append(value->data(), value->size());
             output_buffer.append("\r\n", 2);
         }else{
-            output_buffer.append("$-1\r\n");
+            output_buffer.append("$-1\r\n", 5);
         }
         return true;
     }
     if(cmd == "DEL"){
         if(args.size() != 2) throw InvalidNumberOfArgumentsExecption();
-        if(args[1].size() > KEY_MAX_SIZE) throw InvalidArgumentsLengthExecption();
+        if(args[1].size() > kMaxKeySize) throw InvalidArgumentsLengthExecption();
         auto success = store.del_key_val(args[1]);
         if(success){
             output_buffer.append(":1\r\n");
@@ -64,7 +64,7 @@ bool QueryExecuter::try_execution(const std::vector<std::string_view> &args, std
     }
     if(cmd == "EXISTS"){
         if(args.size() != 2) throw InvalidNumberOfArgumentsExecption();
-        if(args[1].size() > KEY_MAX_SIZE) throw InvalidArgumentsLengthExecption();
+        if(args[1].size() > kMaxKeySize) throw InvalidArgumentsLengthExecption();
         auto success = store.exists_key(args[1]);
         if(success){
             output_buffer.append(":1\r\n");
