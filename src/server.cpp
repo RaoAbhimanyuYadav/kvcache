@@ -1,11 +1,11 @@
 #include "server.hpp"
 
 
-PollingServer::PollingServer():port(6379), server_ip("127.0.0.1"), events(MAX_EVENTS){
+PollingServer::PollingServer():port(6379), server_ip("127.0.0.1"), events(KMaxEvents){
     cmd_args.reserve(kMaxArrayLength);
 }
 
-PollingServer::PollingServer(std::string_view ip, const int port):port(port), server_ip(ip), events(MAX_EVENTS){
+PollingServer::PollingServer(std::string_view ip, const int port):port(port), server_ip(ip), events(KMaxEvents){
     cmd_args.reserve(kMaxArrayLength);
 }
 
@@ -69,7 +69,7 @@ void PollingServer::close_connection(ClientContext* context){
 
 bool PollingServer::read_data(ClientContext* context){
     int fd = context->client_fd;
-    char raw_buffer[BUFFER_SIZE];
+    char raw_buffer[kBufferSize];
     bool peer_closed = false;
     // std::cout<<"READING on Fd: "<<fd<<" started \n";
     while(true){
@@ -242,7 +242,7 @@ void PollingServer::run(){
     while(true){
         
         // std::cout<<"EPOLL WAIT STARTED \n";
-        int nfds = epoll_wait(epoll_fd, events.data(), MAX_EVENTS, -1);
+        int nfds = epoll_wait(epoll_fd, events.data(), KMaxEvents, -1);
         if(nfds  == -1){
             if(errno == EINTR) continue;
             std::cerr << "Epoll wait error: " << strerror(errno) << std::endl;

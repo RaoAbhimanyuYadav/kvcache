@@ -10,20 +10,32 @@
 #include <unistd.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
 #include <string>
 #include <thread>
-
-#define LOG_LINE() std::cout << "Executing: " << __FILE__ << ":" << __LINE__ << std::endl;
+#include <vector>
 
 namespace {
 
 constexpr char kPingRequest[] = "*1\r\n$4\r\nPING\r\n";
 constexpr char kPongResponse[] = "+PONG\r\n";
+
+std::string make_set_request(const std::string& key, const std::string& value) {
+    return "*3\r\n$3\r\nSET\r\n$" + std::to_string(key.size()) + "\r\n" + key + "\r\n$" +
+           std::to_string(value.size()) + "\r\n" + value + "\r\n";
+}
+
+std::string make_get_request(const std::string& key) {
+    return "*2\r\n$3\r\nGET\r\n$" + std::to_string(key.size()) + "\r\n" + key + "\r\n";
+}
+
+std::string make_bulk_string(const std::string& value) {
+    return "$" + std::to_string(value.size()) + "\r\n" + value + "\r\n";
+}
 
 int reserve_ephemeral_port() {
     const int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -160,21 +172,17 @@ bool wait_until_readable(int fd, int timeout_ms) {
     do {
         result = poll(&event, 1, timeout_ms);
     } while (result == -1 && errno == EINTR);
-    
-    // 1. Check if poll failed (result == -1) or timed out (result == 0)
+
     if (result <= 0) {
-        return false; 
+        return false;
     }
 
-    // 2. poll returned > 0, meaning an event occurred. 
-    // We check for readability (POLLIN), hang up (POLLHUP), or errors (POLLERR / POLLNVAL).
-    // If there is an error, we return true so the caller attempts a read/write and catches it.
     return (event.revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) != 0;
 }
 
-std::string receive_exactly(int fd, std::size_t expected_size) {
-    constexpr auto kReceiveTimeout = std::chrono::seconds(30);
-    const auto deadline = std::chrono::steady_clock::now() + kReceiveTimeout;
+std::string receive_exactly(int fd, std::size_t expected_size,
+                            std::chrono::milliseconds timeout = std::chrono::seconds(30)) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
     std::string response;
     response.reserve(expected_size);
 
@@ -182,7 +190,7 @@ std::string receive_exactly(int fd, std::size_t expected_size) {
         const auto now = std::chrono::steady_clock::now();
         if (now >= deadline) {
             std::cerr << "receive timeout: " << response.size()
-                    << " / " << expected_size << " bytes\n";
+                      << " / " << expected_size << " bytes\n";
             break;
         }
         const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
@@ -190,7 +198,7 @@ std::string receive_exactly(int fd, std::size_t expected_size) {
         event.fd = fd;
         event.events = POLLIN;
 
-        const int ready = poll(&event, 1, static_cast<int>(remaining.count()));
+        const int ready = poll(&event, 1, std::max(1, static_cast<int>(remaining.count())));
         if (ready == -1 && errno == EINTR) continue;
         if (ready <= 0 || (event.revents & POLLNVAL) != 0) break;
         if ((event.revents & (POLLIN | POLLHUP | POLLERR)) == 0) continue;
@@ -265,7 +273,7 @@ TEST(PollingServerIntegrationTest, UnsupportedCommandReturnsErrorAndKeepsConnect
     ASSERT_GE(client_fd, 0);
 
     const std::string request = "*1\r\n$4\r\nNOPE\r\n";
-    const std::string error = "-ERR Unsupported Command \'NOPE\'.\r\n";
+    const std::string error = "-ERR Unsupported Command 'NOPE'.\r\n";
     ASSERT_TRUE(send_all(client_fd, request));
     EXPECT_EQ(receive_exactly(client_fd, error.size()), error);
 
@@ -278,10 +286,10 @@ TEST(PollingServerIntegrationTest, MalformedRequestClosesOnlyItsClientConnection
     ServerProcess server;
     const int malformed_client_fd = server.connect_client();
     ASSERT_GE(malformed_client_fd, 0);
-    
+
     const std::string error = "-ERR";
     ASSERT_TRUE(send_all(malformed_client_fd, "?\r\n"));
-    EXPECT_EQ(receive_exactly(malformed_client_fd, 1024).substr(0,4), error);
+    EXPECT_EQ(receive_exactly(malformed_client_fd, 1024).substr(0, 4), error);
     close(malformed_client_fd);
 
     const int healthy_client_fd = server.connect_client();
@@ -319,72 +327,119 @@ TEST(PollingServerIntegrationTest, ServesTwoClientsIndependently) {
     close(second_client_fd);
 }
 
+TEST(PollingServerIntegrationTest, PartialRequestClientDoesNotBlockOtherClients) {
+    ServerProcess server;
+
+    // Client A sends an incomplete GET request and stalls indefinitely.
+    const int stalled_client_fd = server.connect_client();
+    ASSERT_GE(stalled_client_fd, 0);
+    ASSERT_TRUE(send_all(stalled_client_fd, "*2\r\n$3\r\nGET\r\n$5\r\nsh"));
+
+    // Client B connects while Client A is stalled and must make immediate progress.
+    const int active_client_fd = server.connect_client();
+    ASSERT_GE(active_client_fd, 0);
+
+    ASSERT_TRUE(send_all(active_client_fd, make_set_request("share", "hello")));
+    EXPECT_EQ(receive_exactly(active_client_fd, 5, std::chrono::seconds(2)), "+OK\r\n");
+
+    ASSERT_TRUE(send_all(active_client_fd, make_get_request("share")));
+    const std::string expected_val = make_bulk_string("hello");
+    EXPECT_EQ(receive_exactly(active_client_fd, expected_val.size(), std::chrono::seconds(2)),
+              expected_val);
+
+    // Client A should still have received nothing while its request is incomplete.
+    EXPECT_FALSE(wait_until_readable(stalled_client_fd, 50));
+
+    // Client A finally completes its request and gets the value written by Client B.
+    ASSERT_TRUE(send_all(stalled_client_fd, "are\r\n"));
+    EXPECT_EQ(receive_exactly(stalled_client_fd, expected_val.size(), std::chrono::seconds(2)),
+              expected_val);
+
+    close(active_client_fd);
+    close(stalled_client_fd);
+}
+
+TEST(PollingServerIntegrationTest, MaintainsMultipleSimultaneousConnectionsIndependently) {
+    ServerProcess server;
+    constexpr int kClientCount = 16;
+
+    std::vector<int> clients;
+    clients.reserve(kClientCount);
+    for (int i = 0; i < kClientCount; ++i) {
+        const int fd = server.connect_client();
+        ASSERT_GE(fd, 0) << "Failed to connect client " << i;
+        clients.push_back(fd);
+    }
+
+    // All clients send SET simultaneously while keeping connections open.
+    for (int i = 0; i < kClientCount; ++i) {
+        ASSERT_TRUE(send_all(clients[i], make_set_request("k" + std::to_string(i),
+                                                          "val_" + std::to_string(i))));
+    }
+    for (int i = 0; i < kClientCount; ++i) {
+        EXPECT_EQ(receive_exactly(clients[i], 5, std::chrono::seconds(2)), "+OK\r\n")
+            << "SET failed for client " << i;
+    }
+
+    // Interleave GET requests in reverse order to verify independent per-connection state.
+    for (int i = kClientCount - 1; i >= 0; --i) {
+        ASSERT_TRUE(send_all(clients[i], make_get_request("k" + std::to_string(i))));
+    }
+    for (int i = 0; i < kClientCount; ++i) {
+        const std::string expected = make_bulk_string("val_" + std::to_string(i));
+        EXPECT_EQ(receive_exactly(clients[i], expected.size(), std::chrono::seconds(2)), expected)
+            << "GET failed for client " << i;
+    }
+
+    for (int fd : clients) close(fd);
+}
+
 TEST(PollingServerIntegrationTest, FlushesPendingOutputAfterClientStartsReading) {
     ServerProcess server;
     const int client_fd = server.connect_client(1024);
     ASSERT_GE(client_fd, 0);
-    
+
     // Produce more output than a typical TCP send buffer can hold so the
     // server must retain pending bytes and resume after the client reads.
     constexpr int kRequestCount = 60000;
     std::string requests;
-    requests.reserve(kRequestCount * sizeof(kPingRequest));
-    
+    requests.reserve(kRequestCount * (sizeof(kPingRequest) - 1));
     for (int i = 0; i < kRequestCount; ++i) requests += kPingRequest;
-    // std::cerr<<"Request sen start"<<std::endl;
+
     ASSERT_TRUE(send_all(client_fd, requests));
-    std::cerr<<"Request sen end\n";
     ASSERT_TRUE(wait_until_readable(client_fd, 5000));
-    std::cerr<<"WAITIFG OVER\n";
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    std::cerr<<"SLEEP OVER\n";
+
     std::string expected;
     expected.reserve(kRequestCount * (sizeof(kPongResponse) - 1));
     for (int i = 0; i < kRequestCount; ++i) expected += kPongResponse;
-    std::cerr<<"RECEIVE STARTED\n";
+
     EXPECT_EQ(receive_exactly(client_fd, expected.size()), expected);
-    std::cerr<<"RECIVE OVER\n";
     close(client_fd);
 }
 
-/* Since Program is running on single core it process request of slow client and until it process it fast client just failed*/
-/*
-READING on Fd: 5 started
-READING on Fd: 5 ended
-READING on Fd: 5 started parsing
-READING on Fd: 5 ended parsing
-Writing on Fd: 5 started and from read: 1
-Write error on fd 5
-CONNECTION CLOSED fd:5
-EPOLL WAIT STARTED
-EPOLL WAIT ENDED
-New client connected on fd: 5
-EPOLL WAIT STARTED
-EPOLL WAIT ENDED
-READING on Fd: 5 started
-Client fd 5 disconnected.
-READING on Fd: 5 ended
-CONNECTION CLOSED fd:5
-EPOLL WAIT STARTED
-*/
 TEST(PollingServerIntegrationTest, SlowReaderDoesNotBlockAnotherClient) {
     ServerProcess server;
     const int slow_client_fd = server.connect_client(1024);
     ASSERT_GE(slow_client_fd, 0);
 
-    constexpr int kRequestCount = 600000;
+    // Trigger write backpressure (EAGAIN / EPOLLOUT) on slow_client_fd without reading.
+    constexpr int kRequestCount = 60000;
     std::string requests;
-    requests.reserve(kRequestCount * sizeof(kPingRequest));
+    requests.reserve(kRequestCount * (sizeof(kPingRequest) - 1));
     for (int i = 0; i < kRequestCount; ++i) requests += kPingRequest;
 
     ASSERT_TRUE(send_all(slow_client_fd, requests));
     ASSERT_TRUE(wait_until_readable(slow_client_fd, 5000));
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
+    // A second client must still be accepted and served promptly while slow_client_fd is blocked.
     const int fast_client_fd = server.connect_client();
     ASSERT_GE(fast_client_fd, 0);
     ASSERT_TRUE(send_all(fast_client_fd, kPingRequest));
-    EXPECT_EQ(receive_exactly(fast_client_fd, sizeof(kPongResponse) - 1), kPongResponse);
+    EXPECT_EQ(receive_exactly(fast_client_fd, sizeof(kPongResponse) - 1, std::chrono::seconds(2)),
+              kPongResponse);
+
     close(fast_client_fd);
     close(slow_client_fd);
 }

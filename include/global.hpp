@@ -2,8 +2,8 @@
 
 #include <cstdint>
 
-constexpr int MAX_EVENTS = 64;
-constexpr int BUFFER_SIZE = 4096;
+constexpr int KMaxEvents = 64;
+constexpr int kBufferSize = 4096;
 
 constexpr std::size_t kKeys = static_cast<std::size_t>(1) << 20; // 1 million keys
 constexpr std::size_t kMaxKeySize = 64;

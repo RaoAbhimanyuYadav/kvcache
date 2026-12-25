@@ -27,13 +27,13 @@ struct ClientContext{
     bool close_after_write;
     uint output_offset = 0;
     ClientContext():client_fd(-1), writer_blocked(false), close_after_write(false){
-        output_buffer.reserve(BUFFER_SIZE);
+        output_buffer.reserve(kBufferSize);
     }
     ClientContext(int client_fd, std::string_view parser):client_fd(client_fd), writer_blocked(false), close_after_write(false){
         if(parser == "RESP"){
             input_parser = std::make_unique<RESPParser>();
         }
-        output_buffer.reserve(BUFFER_SIZE);
+        output_buffer.reserve(kBufferSize);
     }
 };
 
