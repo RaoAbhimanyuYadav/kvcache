@@ -1,0 +1,29 @@
+"test","rps","avg_latency_ms","min_latency_ms","p50_latency_ms","p95_latency_ms","p99_latency_ms","max_latency_ms"
+"GET","1720756.12","0.263","0.072","0.223","0.471","0.719","4.471"
+
+
+
+    28.82%          2864  kvcache  kvcache              [.] Store::get_value(std::basic_string_view<char, std::char_traits<char> >) const
+     3.25%           322  kvcache  kvcache              [.] RESPParser::try_parse_command(std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >&, std::basic_string_view<char, std::char_traits<char> >&)
+     3.06%           303  kvcache  kvcache              [.] QueryExecuter::try_execution(std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&)
+     2.72%           270  kvcache  libc.so.6            [.] __memcmp_avx2_movbe
+     2.57%           253  kvcache  kvcache              [.] std::enable_if<std::__or_<std::__or_<std::is_same<std::remove_cv<long>::type, signed char>, std::is_same<std::remove_cv<long>::type, short>, std::is_same<std::remove_cv<long>::type, int>, std::is_same<std::remove_cv<long>::type, long>, std::is_same<std::remove_cv<long>::type, long long> >, std::__or_<std::is_same<std::remove_cv<long>::type, unsigned char>, std::is_same<std::remove_cv<long>::type, unsigned short>, std::is_same<std::remove_cv<long>::type, unsigned int>, std::is_same<std::remove_cv<long>::type, unsigned long>, std::is_same<std::remove_cv<long>::type, unsigned long long> >, std::is_same<char, std::remove_cv<long>::type> >::value, std::from_chars_result>::type std::from_chars<long>(char const*, char const*, long&, int)
+     1.53%           152  kvcache  libc.so.6            [.] __memmove_avx_unaligned_erms
+     1.53%           150  kvcache  libstdc++.so.6.0.33  [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_append(char const*, unsigned long)
+     1.32%           130  kvcache  [kernel.kallsyms]    [k] 0xffffffff96250fa4
+     0.88%            87  kvcache  kvcache              [.] PollingServer::read_data(ClientContext*)
+     0.74%            74  kvcache  [kernel.kallsyms]    [k] 0xffffffff9623882a
+     0.60%            59  kvcache  [kernel.kallsyms]    [k] 0xffffffff96250e0f
+     0.50%            50  kvcache  [kernel.kallsyms]    [k] 0xffffffff96250673
+     0.50%            49  kvcache  libc.so.6            [.] read
+     0.45%            45  kvcache  [kernel.kallsyms]    [k] 0xffffffff95000080
+     0.44%            43  kvcache  [kernel.kallsyms]    [k] 0xffffffff95efb52f
+     0.39%            38  kvcache  kvcache              [.] PollingServer::write_data(ClientContext*, bool)
+     0.36%            36  kvcache  [kernel.kallsyms]    [k] 0xffffffff962381db
+     0.36%            35  kvcache  [kernel.kallsyms]    [k] 0xffffffff95002056
+     0.31%            31  kvcache  [kernel.kallsyms]    [k] 0xffffffff95f5994a
+     0.30%            30  kvcache  [kernel.kallsyms]    [k] 0xffffffff95000084
+     0.30%            30  kvcache  [kernel.kallsyms]    [k] 0xffffffff96039006
+     0.30%            29  kvcache  [kernel.kallsyms]    [k] 0xffffffff95f50e9e
+     0.29%            28  kvcache  [kernel.kallsyms]    [k] 0xffffffff95f50ec1
+     0.29%            28  kvcache  [kernel.kallsyms]    [k] 0xffffffff95f73dff
